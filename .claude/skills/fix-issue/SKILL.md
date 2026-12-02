@@ -2,6 +2,7 @@
 name: fix-issue
 description: Fix a bug from a GitHub issue in Unfade end to end — read the issue, find the root cause, reproduce it with a failing test, fix it, verify, and commit on a fix branch. Use when the user asks to fix an issue or bug by number (e.g. "/fix-issue 31", "fix #31").
 argument-hint: <issue-number>
+allowed-tools: Read, Grep, Glob, Edit, Write, Bash(gh issue view:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git switch:*), Bash(git checkout -b:*), Bash(git pull:*), Bash(git add:*), Bash(git commit:*), Bash(git branch:*), Bash(grep:*), Bash(npm run lint), Bash(npm run format), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npm run db:generate), Bash(npx vitest:*)
 ---
 
 # Fix issue #$ARGUMENTS
@@ -28,7 +29,13 @@ argument-hint: <issue-number>
 ### 3. Find the root cause (no fixes yet)
 
 1. Read the errors fully: stack traces, line numbers, and error codes (e.g. the `PG` codes in `src/lib/db/pg-error.ts`).
-2. Reproduce it reliably. If you can't, gather more data. Don't guess.
+2. Reproduce it reliably, **inside a test**, not by changing the machine:
+   - Use a temp folder created by the test (`fs.mkdtempSync(path.join(os.tmpdir(), …))`), PGlite, `FakeProvider`, or an injected `env` object.
+   - Never create, write, or read `.env*` files to reproduce a bug.
+   - Never run `npm run db:migrate`, `vercel`, or any command that reaches a real database, Blob store, or AI provider.
+
+   If you can only reproduce it that way, say what the user would have to run by hand and continue with a test. If you can't reproduce it at all, gather more data. Don't guess.
+
 3. Check recent changes: `git log --oneline -15 -- <paths>` and `git diff` on the files involved.
 4. Trace the bad value back to where it starts: UI → route handler → `src/lib/*` → DB or provider. Business-rule bugs usually start in `src/lib/domain`, DB bugs in `src/lib/db`, and provider bugs in `src/lib/restoration`.
 5. Compare with similar code in the repo that works, and list every difference.
@@ -36,6 +43,7 @@ argument-hint: <issue-number>
 
 ### 4. Red: a failing test that reproduces the bug
 
+- If the code can't be tested as it is (for example it reads `process.env` or `process.argv` directly), first add a seam that doesn't change behavior: inject the value as a parameter. Run `npm test` to show it's still green, and commit it on its own as `refactor(<scope>): … (#$ARGUMENTS)`. The 🔴 commit contains **only** test files.
 - Write the smallest test that fails _because of the bug_, colocated as `*.test.ts(x)`.
 - Tests that touch the DB use `setupTestDb()`. Provider tests use `FakeProvider` or HTTP fixtures.
 - Run `npx vitest run <file>`. Show the failing output and explain why it's the right failure, not an import or typo error.
@@ -74,7 +82,11 @@ Report in the format under **Expected behavior**, then ask whether to push and o
 - Fix more than one thing, or add "while I'm here" refactors or features.
 - Skip, delete, or weaken any existing test, or loosen a lint, type, or Zod rule to make the bug go away.
 - Edit an applied migration or anything in `drizzle/meta/`.
-- Call a real AI provider, read `.env*`, commit to `main`, force-push, or merge.
+- Create, write, or read `.env*` files.
+- Run `db:migrate`.
+- Call a real AI provider, database, or Blob store.
+- Commit to `main`, force-push, or merge.
+- Chain commands with `;` / `echo` or wrap them in subshells. Use one plain command per Bash call, because chained commands don't match the pre-approved tools.
 - Use "should", "probably", or "seems to" about results you haven't verified.
 
 ## Expected behavior
