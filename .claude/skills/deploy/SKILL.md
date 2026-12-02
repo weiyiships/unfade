@@ -3,6 +3,7 @@ name: deploy
 description: Ship the current Unfade branch to a Vercel preview deployment — verify all checks and the build, flag migrations and env vars, push, open or update the PR, and report the preview URL. Never deploys to production.
 argument-hint: "[preview]"
 disable-model-invocation: true
+allowed-tools: Read, Grep, Glob, Bash(git status:*), Bash(git branch:*), Bash(git log:*), Bash(git diff:*), Bash(git fetch:*), Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh pr list:*), Bash(gh issue view:*), Bash(grep:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm run db:check), Bash(npm test), Bash(npm run build)
 ---
 
 # Deploy (preview)
@@ -32,7 +33,7 @@ npm test
 npm run build
 ```
 
-Run each command and read its exit code. Any failure means **stop and report it**.
+Run **each command as its own Bash call**: no `for` loops, `;`/`echo` chains, pipes to `tail`, or redirects to `/tmp`. Those don't match the pre-approved tools and get denied. Read each exit code. Any failure means **stop and report it**.
 
 ### 3. Migrations and env vars
 
@@ -42,16 +43,24 @@ Run each command and read its exit code. Any failure means **stop and report it*
 
 ### 4. Push and open or update the PR (each step needs the user's OK)
 
+`git push` and `gh pr create` are `ask` rules in `.claude/settings.json`, and a tool pre-approval doesn't override them. So in a session that can't show a permission prompt (headless `claude -p`), they're denied even after the user says yes in chat. If that happens, don't retry or work around it. Give the user the exact commands and the full PR title and body, and continue at step 5 once they say it's done.
+
 1. `git push -u origin <branch>`. If the push is rejected, fetch and show the user what changed on the remote, then ask whether to rebase or merge `main`. Never force-push.
 2. `gh pr view`: if there's no PR yet, ask first, then run `gh pr create --base main` with:
    - title: the Conventional Commit for the change
-   - body: `Closes #<issue>`, the acceptance-criteria checklist, a link to the `docs/plans/` file, the verification results, and any migrations or env vars a reviewer must handle
+   - body:
+     - `Closes #<issue>`
+     - the acceptance-criteria checklist
+     - a link to the `docs/plans/` file, if one exists
+     - the verification results, with the commit SHA
+     - any migrations or env vars a reviewer must handle
+     - **Known review findings**: any unresolved 🔴/🟡 items from a `/review` of this branch in the conversation. Ask the user whether one was run, and never hide findings from reviewers.
    - the PR attribution line at the end
 
 ### 5. Preview URL
 
 1. Run `gh pr checks <pr>` and look for a Vercel check.
-   - If there is one, wait for it to finish (re-check about every 30s, at most 10 times).
+   - If there is one, wait for it to finish with `gh pr checks <pr> --watch --interval 30`, rather than `sleep` loops.
    - Take the preview URL from the check's details link or the Vercel bot comment (`gh pr view <pr> --comments`).
 2. If there's no Vercel check: the repo isn't linked to Vercel yet (see issue #6). Say so, and offer `vercel deploy` (preview only), which needs the user's OK. Don't run `vercel link` or change project settings.
 3. Report the status of the GitHub Actions `CI / check` job as well.
