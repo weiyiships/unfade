@@ -6,6 +6,7 @@ import { resolveDrizzleDatabaseUrl } from "./drizzle-env";
 
 const LOCAL_URL = "postgresql://local:secret@localhost:5432/unfade";
 const SHELL_URL = "postgresql://ci:secret@db.example.com:5432/unfade";
+const DOTENV_URL = "postgresql://stale:secret@localhost:5432/old";
 const MISSING =
   "DATABASE_URL is not set. Run `vercel env pull` or copy .env.example to .env.local.";
 const NOT_POSTGRES = "DATABASE_URL must be a postgres:// or postgresql:// URL.";
@@ -25,6 +26,8 @@ describe("resolveDrizzleDatabaseUrl", () => {
 
   const writeEnvLocal = (content: string) =>
     writeFileSync(join(cwd, ".env.local"), content);
+  const writeDotEnv = (content: string) =>
+    writeFileSync(join(cwd, ".env"), content);
 
   it("reads DATABASE_URL from .env.local for db:migrate", () => {
     writeEnvLocal(`DATABASE_URL=${LOCAL_URL}\n`);
@@ -44,6 +47,46 @@ describe("resolveDrizzleDatabaseUrl", () => {
         argv: argvFor("migrate"),
       }),
     ).toBe(SHELL_URL);
+  });
+
+  // drizzle-kit loads `.env` into process.env (without override) before the
+  // config runs, so a `.env` value arrives looking like a real env var.
+  it("prefers .env.local over .env, as Next.js does", () => {
+    writeDotEnv(`DATABASE_URL=${DOTENV_URL}\n`);
+    writeEnvLocal(`DATABASE_URL=${LOCAL_URL}\n`);
+
+    expect(
+      resolveDrizzleDatabaseUrl({
+        cwd,
+        env: { DATABASE_URL: DOTENV_URL },
+        argv: argvFor("migrate"),
+      }),
+    ).toBe(LOCAL_URL);
+  });
+
+  it("prefers the real environment over both .env.local and .env", () => {
+    writeDotEnv(`DATABASE_URL=${DOTENV_URL}\n`);
+    writeEnvLocal(`DATABASE_URL=${LOCAL_URL}\n`);
+
+    expect(
+      resolveDrizzleDatabaseUrl({
+        cwd,
+        env: { DATABASE_URL: SHELL_URL },
+        argv: argvFor("migrate"),
+      }),
+    ).toBe(SHELL_URL);
+  });
+
+  it("still uses .env when .env.local has no DATABASE_URL", () => {
+    writeDotEnv(`DATABASE_URL=${DOTENV_URL}\n`);
+
+    expect(
+      resolveDrizzleDatabaseUrl({
+        cwd,
+        env: { DATABASE_URL: DOTENV_URL },
+        argv: argvFor("migrate"),
+      }),
+    ).toBe(DOTENV_URL);
   });
 
   it.each(["migrate", "push", "pull", "studio"])(
