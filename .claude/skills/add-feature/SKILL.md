@@ -2,7 +2,7 @@
 name: add-feature
 description: Build a new Unfade feature from a GitHub issue or PRD user story using the Explore → Plan → Implement → Commit workflow with strict TDD. Use when the user asks to add, build, or implement a feature (e.g. "/add-feature 12", "implement the comparison slider").
 argument-hint: <issue-number | short feature description>
-allowed-tools: Read, Grep, Glob, Bash(gh issue view:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout -b:*), Bash(git pull:*), Bash(grep:*), Bash(ls:*)
+allowed-tools: Read, Grep, Glob, Bash(gh issue view:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git branch:*), Bash(git fetch:*), Bash(git ls-tree:*), Bash(git switch:*), Bash(git checkout -b:*), Bash(git pull:*), Bash(grep:*), Bash(ls:*)
 ---
 
 # Add feature: $ARGUMENTS
