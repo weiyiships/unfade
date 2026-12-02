@@ -22,6 +22,13 @@
       "when": 1795480921493,
       "tag": "0002_restorations",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796250018137,
+      "tag": "0003_fk_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,2 @@
+CREATE INDEX "photos_user_id_created_at_idx" ON "photos" USING btree ("user_id","created_at");--> statement-breakpoint
+CREATE INDEX "restorations_photo_id_created_at_idx" ON "restorations" USING btree ("photo_id","created_at");
