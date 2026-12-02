@@ -39,14 +39,16 @@ For each bug, run at least 3 searches with different keywords (symptom, file or 
 
 Open every plausible match with `gh issue view <n>` or `gh pr view <n>` and read its acceptance criteria. Classify each bug as one of:
 
-| Result               | When                                                                                                     | Action                                                                 |
-| -------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Duplicate of #N**  | An open issue already describes this problem                                                             | Don't create. Note any open PR that fixes it.                          |
-| **Covered by #N**    | An open feature issue that isn't built yet already has an acceptance criterion that requires the fix     | Don't create.                                                          |
-| **Add to #N**        | An open feature issue that isn't built yet is where the fix belongs, but none of its criteria require it | Draft a comment for #N that proposes the missing acceptance criterion. |
-| **Regression of #N** | A closed issue fixed or built this, and it's broken again                                                | Draft a new issue that links #N.                                       |
-| **New**              | Nothing above                                                                                            | Draft a new issue.                                                     |
-| **Not confirmed**    | Step 4 can't find the problem in the code                                                                | Ask the user at the gate. Don't draft.                                 |
+| Result               | When                                                                                                                                                                        | Action                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Duplicate of #N**  | An open issue already describes this problem                                                                                                                                | Don't create. Note any open PR that fixes it.                          |
+| **Covered by #N**    | An open feature issue that isn't built yet has an acceptance criterion that **names** the fix, so a developer working only from that checklist would make it                | Don't create. Quote the criterion.                                     |
+| **Add to #N**        | An open feature issue that isn't built yet is where the fix belongs, but its criteria only **imply** it (it's a prerequisite nobody wrote down), or don't mention it at all | Draft a comment for #N that proposes the missing acceptance criterion. |
+| **Regression of #N** | A closed issue fixed or built this, and it's broken again                                                                                                                   | Draft a new issue that links #N.                                       |
+| **New**              | Nothing above                                                                                                                                                               | Draft a new issue.                                                     |
+| **Not confirmed**    | Step 4 can't find the problem in the code                                                                                                                                   | Ask the user at the gate. Don't draft.                                 |
+
+If you're unsure between Covered and Add, choose **Add**. A prerequisite that nobody wrote down is the kind of gap that gets missed, and the user can still decline the comment at the gate.
 
 Check whether a feature is built with `git log --oneline -5 -- <path>` and by reading the code, not from the issue's open or closed state alone.
 
