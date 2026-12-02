@@ -15,6 +15,25 @@
       "env": {
         "DATABASE_URI": "${UNFADE_DEV_DATABASE_URI:-postgresql://unfade:unfade@host.docker.internal:54329/unfade_dev}"
       }
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@0.0.86",
+        "--headless",
+        "--isolated",
+        "--browser",
+        "chromium",
+        "--viewport-size",
+        "375x812",
+        "--allowed-origins",
+        "http://localhost:3000;http://127.0.0.1:3000",
+        "--output-dir",
+        ".playwright-mcp"
+      ],
+      "env": {}
     }
   }
 }
