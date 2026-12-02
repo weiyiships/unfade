@@ -44,3 +44,7 @@ next-env.d.ts
 # claude code
 CLAUDE.local.md
 .claude/settings.local.json
+
+# playwright mcp output (console logs and snapshots). Must stay ignored:
+# Tailwind 4 watches non-ignored files, so logs here cause a rebuild loop.
+.playwright-mcp/
