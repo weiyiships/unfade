@@ -2,7 +2,7 @@
 name: report-bugs
 description: Turn a list of bugs the user found while checking an Unfade implementation into GitHub issues. Checks each bug against open and closed issues, open PRs, and follow-ups recorded in docs/, confirms it in the code at the current commit, drafts Scrum-style bug issues (expected vs. actual, reproduction, environment, story link, priority with a reason, acceptance criteria, definition of done), waits for approval, then creates them. Use when the user lists bugs to report or file (e.g. "/report-bugs upload accepts GIFs; slider jumps on mobile").
 argument-hint: "<bug 1>; <bug 2>; ...  (or a numbered list)"
-allowed-tools: Read, Grep, Glob, Bash(gh issue list:*), Bash(gh issue view:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh label list:*), Bash(gh api repos/weiyiships/unfade/milestones:*), Bash(gh issue create:*), Bash(gh issue comment:*), Bash(git log:*), Bash(git status:*), Bash(git branch:*), Bash(git rev-parse:*), Bash(git show:*), Bash(grep:*)
+allowed-tools: Read, Grep, Glob, Bash(gh issue list:*), Bash(gh issue view:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh label list:*), Bash(gh api repos/weiyiships/unfade/milestones:*), Bash(gh issue create:*), Bash(gh issue comment:*), Bash(git log:*), Bash(git status:*), Bash(git branch:*), Bash(git rev-parse:*), Bash(git show:*), Bash(git diff:*), Bash(git fetch:*), Bash(grep:*)
 ---
 
 # Report bugs: $ARGUMENTS
@@ -27,6 +27,7 @@ Run **one plain command per Bash call**. No `;`, `&&`, `for` loops, `$(…)`, or
 ### 2. Record the environment
 
 - `git rev-parse --abbrev-ref HEAD` and `git rev-parse --short HEAD`. Every draft states the branch and commit it was checked on.
+- If the branch isn't `main`, run `git fetch origin main`, then, after step 4, `git diff --stat origin/main -- <cited files>` for each bug. If the diff is empty, the draft says "Same on `main`". If it isn't, the draft says the bug exists only on that branch and names the open PR for it, if there is one. An issue that cites unmerged code is confusing for whoever picks it up.
 
 ### 3. Look for existing records of each bug
 
@@ -116,7 +117,7 @@ EOF
 
 For **Add to #N**: `gh issue comment <N> --body-file - <<'EOF' … EOF`.
 
-If a create or comment is denied by a permission rule, don't retry and don't work around it. List the commands that didn't run, so the user can approve or run them.
+If a create or comment is denied by a permission rule, don't retry and don't work around it. List the commands that didn't run and ask the user to approve them in an interactive session. Never suggest changing `.claude/settings.json` or `permissions.allow`: the `ask` rule on `gh issue create` is a deliberate team gate.
 
 ## Constraints
 
@@ -134,6 +135,7 @@ If a create or comment is denied by a permission rule, don't retry and don't wor
 - Fix the bug, edit code, or write files.
 - Include personal data in an issue.
 - Close, edit, relabel, or reopen existing issues.
+- Suggest loosening permission rules to get past a denial.
 - Use "should", "probably", or "seems to" about behavior you haven't verified.
 
 ## Expected behavior
@@ -142,7 +144,7 @@ If a create or comment is denied by a permission rule, don't retry and don't wor
 
 **At the gate, the message contains, in order:**
 
-1. **Environment:** branch and commit
+1. **Environment:** branch and commit, and whether each cited file matches `main`
 2. **Table:** ID, bug (one line), result (New / Regression of #N / Add to #N / Duplicate of #N / Covered by #N / Not confirmed / Feature request), proposed title, labels, milestone
 3. **Drafts:** each issue or comment body in full
 4. **Question:** "Create these? Reply `all`, list the IDs to create, or tell me what to change."
