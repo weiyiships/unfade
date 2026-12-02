@@ -2,6 +2,7 @@
 name: add-feature
 description: Build a new Unfade feature from a GitHub issue or PRD user story using the Explore → Plan → Implement → Commit workflow with strict TDD. Use when the user asks to add, build, or implement a feature (e.g. "/add-feature 12", "implement the comparison slider").
 argument-hint: <issue-number | short feature description>
+allowed-tools: Read, Grep, Glob, Bash(gh issue view:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git branch:*), Bash(git switch:*), Bash(git checkout -b:*), Bash(git pull:*), Bash(grep:*), Bash(ls:*)
 ---
 
 # Add feature: $ARGUMENTS
@@ -24,7 +25,13 @@ argument-hint: <issue-number | short feature description>
 
 ### Phase 2: Plan, then wait for approval
 
-Write `docs/plans/<n>-<short-name>.md` in the same shape as `docs/plans/5-database.md`:
+**Branch first, so the plan doesn't land on whatever branch is checked out.** The tree must be clean; if it isn't, show `git status` and stop. Then run each of these as its own command:
+
+1. `git switch main`
+2. `git pull`
+3. `git checkout -b feat/<n>-<short-kebab-description>`
+
+Then write `docs/plans/<n>-<short-name>.md` in the same shape as `docs/plans/5-database.md`. Leave it uncommitted until it's approved:
 
 - **Context**: why this issue, the numbered acceptance criteria, explore findings (including prerequisites and anything already done)
 - **Approach**: design decisions and trade-offs, and which layer each piece lives in
@@ -38,8 +45,8 @@ Show the user a short summary of the plan and **stop until they approve it**. If
 
 ### Phase 3: Implement (after approval)
 
-1. The tree must be clean. Run `git switch main && git pull && git checkout -b feat/<n>-<short-kebab-description>`.
-2. Commit the plan first: `docs(<scope>): add plan for <feature> (#<n>)`.
+1. Check you're on the `feat/<n>-…` branch from Phase 2. Apply any changes the user asked for in the plan, then commit it first: `docs(<scope>): add plan for <feature> (#<n>)`.
+2. If the user rejects the plan, delete the plan file and leave the branch empty for them to delete. Don't delete the branch yourself.
 3. For each task in the plan:
    - 🔴 Write the failing test. Run it and show it **fails for the right reason**. Commit `test(...)`.
    - 🟢 Write the minimal code to pass. Run the full checks. Commit `feat(...)`.
@@ -72,6 +79,8 @@ Then re-read the plan and check each acceptance criterion and each review-focus 
 - Run every check in this session before claiming it passes.
 
 **Must not**
+
+- Chain commands with `&&`, `;`, or `echo`, or use `2>&1` redirects, loops, or `cat` of several files. Use one plain command per Bash call, and the Read tool for files: chained commands don't match the pre-approved tools and get denied.
 
 - Build PRD §4 non-goals, or features outside this issue's acceptance criteria.
 - Add a dependency, external service, or paid API without approval.
