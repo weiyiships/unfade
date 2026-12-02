@@ -89,7 +89,7 @@ describe("resolveDrizzleDatabaseUrl", () => {
     ).toBe(DOTENV_URL);
   });
 
-  it.each(["migrate", "push", "pull", "studio"])(
+  it.each(["migrate", "push", "pull", "introspect", "studio"])(
     "explains how to fix a missing DATABASE_URL for %s",
     (command) => {
       expect(() =>
