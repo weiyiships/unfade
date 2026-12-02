@@ -25,13 +25,24 @@ allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git sho
 - **Branch**: run `git diff main...$ARGUMENTS` and `git log --oneline main..$ARGUMENTS`.
 - **Empty**: run `git diff main...HEAD`, `git diff`, and `git diff --staged`. If all three are empty, say there's nothing to review and stop.
 - Find the linked issue or issues from the branch name or PR body. Read them with `gh issue view`, and copy their acceptance criteria.
-- Read each changed file **in full** where you need the context, not just the diff hunks. Read files at the reviewed revision with `git show <sha>:<path>`.
+- Read each changed file **in full** where you need the context, not just the diff hunks. Read files at the reviewed revision with `git show <sha>:<path>`. To read several files in one call, list them all: `git show <sha>:a.ts <sha>:b.ts`.
+- **One plain command per Bash call.** Don't use shell variables (`M=…`), `for` loops, `;` chains, or `( … )` subshells. They don't match this skill's pre-approved tools, so they get denied and waste a turn. Use the Grep and Read tools rather than `grep`, `sed`, or `cat`.
 
 ### 2. Check each area
 
 **Acceptance criteria**
 
 - For each criterion: is there code, and a test that would fail without that code? Mark it met, partly met, or not met.
+
+**Data model** (only if `schema.ts` or `drizzle/` changed)
+
+- Go through CLAUDE.md decisions 2–7 one at a time and check the schema can store what each needs:
+  - the provider's job id, for polling (decision 4)
+  - result URLs in our own Blob storage (decision 5)
+  - the options (decision 6)
+  - an owner for visitor uploads as well as users (decision 7)
+  - what the delete and clean-up jobs need
+- Check the indexes support the queries the PRD implies, e.g. history newest first.
 
 **Correctness**
 
@@ -84,7 +95,9 @@ allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git sho
 
 ### 3. Check every finding before you report it
 
-For each candidate issue, open the exact line and confirm it's real. If you can, show it with a command: run the test, `grep`, or a short `npx vitest run -t`. Drop any finding you can't confirm, or label it **unverified** and explain what would confirm it.
+For each candidate issue, open the exact line and confirm it's real. If you can, show it with a read-only command: an existing test, Grep, or reading the library's source in `node_modules`. Drop any finding you can't confirm, or label it **unverified** and explain what experiment would confirm it.
+
+Don't run that experiment yourself: no temp directories, symlinks, scratch scripts, or new test files. If a claim rests on memory rather than something you read in this session, say so.
 
 ### 4. Run the checks
 
