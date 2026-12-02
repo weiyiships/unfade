@@ -2,7 +2,7 @@
 name: review
 description: Review an Unfade change (current branch, a PR number, or a branch name) against CLAUDE.md rules, PRD acceptance criteria, security/privacy rules, and test quality. Read-only; reports verified findings by severity with a merge verdict. Use when the user asks to review a PR, branch, or diff.
 argument-hint: "[PR-number | branch]  (default: current branch vs main)"
-allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(git branch:*), Bash(git fetch:*), Bash(git rev-parse:*), Bash(gh issue list:*), Bash(grep:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(gh issue view:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npx vitest:*)
+allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(git branch:*), Bash(git fetch:*), Bash(git rev-parse:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(git ls-tree:*), Bash(grep:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(gh issue view:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npx vitest:*)
 ---
 
 # Review: $ARGUMENTS
