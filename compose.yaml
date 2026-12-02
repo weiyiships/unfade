@@ -1,0 +1,26 @@
+# Local development database for the Postgres MCP server (see docs/claude/mcp-postgres.md).
+# Not used by tests (PGlite) or production (Neon).
+#
+#   docker compose up -d db     # first start applies every drizzle/*.sql migration
+#   docker compose down -v      # delete the database; the next start re-applies migrations
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: unfade-dev-pg
+    environment:
+      POSTGRES_USER: unfade
+      POSTGRES_PASSWORD: unfade
+      POSTGRES_DB: unfade_dev
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - unfade-dev-pg:/var/lib/postgresql/data
+      # Postgres runs *.sql here in name order on first start: 0000_users, 0001_photos, ...
+      - ./drizzle:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "unfade", "-d", "unfade_dev"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  unfade-dev-pg:
