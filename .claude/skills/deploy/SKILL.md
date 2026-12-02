@@ -1,21 +1,27 @@
 ---
 name: deploy
-description: Ship the current Unfade branch to a Vercel preview deployment — verify all checks, push, open or update the PR, and report the preview URL. Production deploys and production migrations are never run by this skill.
-argument-hint: "[preview]  (production is not supported, see below)"
+description: Ship the current Unfade branch to a Vercel preview deployment — verify all checks and the build, flag migrations and env vars, push, open or update the PR, and report the preview URL. Never deploys to production.
+argument-hint: "[preview]"
 disable-model-invocation: true
 ---
 
 # Deploy (preview)
 
-Production is deployed by merging to `main`, and a team member does that merge. This skill **never** runs `vercel --prod`, `vercel deploy --prod`, `npm run db:migrate` against production, `gh pr merge`, or a force-push. If `$ARGUMENTS` asks for production, explain this, suggest they open or merge the PR themselves, and stop.
+## Inputs
 
-## 1. Pre-flight
+- `$ARGUMENTS`: empty or `preview`. Production is deployed by a team member merging into `main`, so if `$ARGUMENTS` mentions `prod` or `production`, explain that and stop.
+- The current git branch is what gets deployed.
 
-- `git branch --show-current` must not be `main`. If it is, stop.
-- `git status`: the tree must be clean. If there's uncommitted work, show it and ask whether to commit it first.
-- The branch name matches `<type>/<issue>-<description>`, and the commits are Conventional Commits ending in `(#issue)`. Flag any that aren't.
+## Instructions
 
-## 2. Verify (all must pass; show real output)
+### 1. Pre-flight
+
+1. `git branch --show-current`: if it's `main`, stop.
+2. `git status`: if the tree isn't clean, show the changes, ask whether to commit them, and stop.
+3. Check the branch name matches `<type>/<issue>-<description>`, and that `git log --oneline main..` shows Conventional Commits ending in `(#issue)`. List any that don't. This is a warning, not a stop.
+4. `git fetch origin && git log --oneline HEAD..origin/main`: if `main` has moved ahead, tell the user and ask whether to update the branch first.
+
+### 2. Verify (run fresh, on this exact tree)
 
 ```bash
 npm run lint
@@ -26,38 +32,74 @@ npm test
 npm run build
 ```
 
-If anything fails, stop and report. Don't deploy a red build, and never skip or weaken tests to get green.
+Run each command and read its exit code. Any failure means **stop and report it**.
 
-Run every check fresh on the exact tree you're about to push, even if they passed earlier in the session: a green run only proves the tree it ran on. Read each exit code. "Lint passed" is not "build passed".
+### 3. Migrations and env vars
 
-## 3. Migrations and env check
+- `git diff --name-only origin/main... -- drizzle/`: list any new migrations, and say that a team member must run them against production.
+- `git diff origin/main... -- .env.example 'src/**/*env*'`: list any new env vars, and remind the user to set them in Vercel for Preview and Production.
+- `grep -rn 'runtime *= *"edge"' src`: if there are any matches, it's a blocking error.
 
-- If `drizzle/` has new migration files in this branch (`git diff --name-only main... -- drizzle/`), list them and say clearly that production migrations need a team member to run them. Don't run them.
-- If new env vars were added (in `.env.example` or `parse*Env` Zod schemas), list them and remind the user to set them in Vercel for Preview and Production (`vercel env add`, which the user runs, or the Vercel dashboard). Never read `.env*` files.
-- Confirm the build doesn't use a real restoration provider in tests or scripts.
+### 4. Push and open or update the PR (each step needs the user's OK)
 
-## 4. Push and PR (each needs the user's OK; the settings prompt for it)
+1. `git push -u origin <branch>`. If the push is rejected, fetch and show the user what changed on the remote, then ask whether to rebase or merge `main`. Never force-push.
+2. `gh pr view`: if there's no PR yet, ask first, then run `gh pr create --base main` with:
+   - title: the Conventional Commit for the change
+   - body: `Closes #<issue>`, the acceptance-criteria checklist, a link to the `docs/plans/` file, the verification results, and any migrations or env vars a reviewer must handle
+   - the PR attribution line at the end
 
-- `git push -u origin <branch>`
-- If there's no PR yet (`gh pr view` fails), ask, then `gh pr create` with:
-  - a Conventional Commit title
-  - `Closes #<issue>`
-  - the acceptance criteria checklist from the issue
-  - a link to the `docs/plans/` file if there is one
-  - the verification results
-  - any migrations or env vars the reviewer must handle
-- If a PR exists, the push updates it.
-- **If the push is rejected**, the remote has moved. Fetch and show the user what changed, and let them choose between rebasing and merging `main`. Never force-push.
+### 5. Preview URL
 
-## 5. Preview URL
+1. Run `gh pr checks <pr>` and look for a Vercel check.
+   - If there is one, wait for it to finish (re-check about every 30s, at most 10 times).
+   - Take the preview URL from the check's details link or the Vercel bot comment (`gh pr view <pr> --comments`).
+2. If there's no Vercel check: the repo isn't linked to Vercel yet (see issue #6). Say so, and offer `vercel deploy` (preview only), which needs the user's OK. Don't run `vercel link` or change project settings.
+3. Report the status of the GitHub Actions `CI / check` job as well.
 
-- Vercel's Git integration builds a preview for each push. Watch `gh pr checks` until the Vercel check finishes, and get the preview URL from the check or the PR comments.
-- If there's no Vercel integration on the repo, offer to run `vercel deploy` (preview only, needs the user's OK).
-- Also confirm GitHub Actions CI passes (`gh pr checks`).
+## Constraints
 
-## 6. Report
+**Must**
 
-Give the branch, the PR URL, the preview URL, the status of CI and the Vercel check, and the follow-ups for a team member: migrations to run, env vars to set, and the merge to `main` that deploys to production. Only report a check as green if you saw it green. Report pending checks as pending.
+- Run every verification step in this session, on the exact tree being pushed.
+- Ask before `git push`, `gh pr create`, and `vercel deploy`. The settings also enforce this.
+- Report each check as it actually is: ✅ passed, ❌ failed, or ⏳ pending.
+
+**Must not**
+
+- Deploy to production: no `vercel --prod`, `vercel deploy --prod`, or `vercel promote`.
+- Run `npm run db:migrate` against any shared database.
+- Merge, close, or approve a PR.
+- Force-push or `git reset --hard`.
+- Read `.env*` files or print secrets.
+- Deploy from `main`, from a dirty tree, or with any check failing.
+- Skip or weaken tests to get green.
+
+## Expected behavior
+
+**Stops early when:**
+
+- production was asked for
+- the current branch is `main`
+- the tree is dirty
+- a check failed
+- the push was rejected
+- the user declines a push or PR step
+
+Each stop says why and what to do next.
+
+**On success, the final message is a short table and a list:**
+
+| Item    | Value                                                                        |
+| ------- | ---------------------------------------------------------------------------- |
+| Branch  | `<branch>`                                                                   |
+| Commits | number ahead of `main`                                                       |
+| Checks  | lint / format / typecheck / db:check / test (N tests) / build: ✅ or ❌ each |
+| PR      | URL (new or existing)                                                        |
+| CI      | ✅ / ❌ / ⏳                                                                 |
+| Preview | URL, or "no Vercel integration: see #6"                                      |
+
+Then **Team follow-ups**: migrations to run, env vars to set, and "merge to `main` deploys to production".
 
 ---
+
 Verification and branch-finishing rules adapted from [obra/superpowers](https://github.com/obra/superpowers) (MIT): `verification-before-completion`, `finishing-a-development-branch`.

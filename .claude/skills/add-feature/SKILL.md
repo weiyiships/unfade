@@ -6,61 +6,99 @@ argument-hint: <issue-number | short feature description>
 
 # Add feature: $ARGUMENTS
 
-Follow CLAUDE.md throughout. The git history must show each phase and red → green → refactor.
+## Inputs
 
-## Phase 1: Explore (read only, no code yet)
+- `$ARGUMENTS`: a GitHub issue number (preferred) or a short description. Branches and commits need an issue number, so if you're only given a description, find the matching issue (`gh issue list`) or ask for one.
+- CLAUDE.md and `docs/PRD.md` are already in context and take precedence over this skill.
 
-- If `$ARGUMENTS` is an issue number: `gh issue view $ARGUMENTS --comments`. Otherwise find the matching user story in `docs/PRD.md` §6–7 and ask whether there is an issue number to use (commits and branches need one).
-- Collect the **acceptance criteria** word for word from the issue and PRD §7.
-- Check scope: if it touches a PRD §4 non-goal (manual editing, own models, batch/video, payments, public galleries, social login), stop and say so.
-- Read the code it will touch and what can be reused (`src/lib/domain`, `src/lib/validation`, `src/lib/db`, `src/lib/restoration`). Check existing `docs/plans/` for related decisions.
-- Check library APIs against installed versions in `node_modules`, not memory.
-- List anything that needs a new dependency, external service, or paid API: those need the user's approval.
+## Instructions
 
-## Phase 2: Plan
+### Phase 1: Explore (read only)
 
-Write `docs/plans/<issue>-<short-name>.md` using the same shape as `docs/plans/5-database.md`:
+1. `gh issue view <n> --comments`. Copy the **acceptance criteria word for word**, plus the PRD §6–7 requirement they come from.
+2. **Scope check**: if any part is a PRD §4 non-goal, say so and stop.
+3. **Already done?** Check merged PRs (`gh pr list --state merged --search "#<n>"`) and the code. List each criterion as done, partly done, or not started.
+4. **Prerequisites**: list the other issues or infrastructure this needs (routes, auth, Blob, DB tables), and whether each exists yet. If a prerequisite is missing, propose what can be built now without it (usually the `src/lib/domain` and `src/lib/db` layers) and what has to wait.
+5. Read the code it will touch and what can be reused (`src/lib/domain`, `src/lib/validation`, `src/lib/db`, `src/lib/restoration`) and any related `docs/plans/`. Check library APIs against `node_modules`, not memory.
+6. Flag anything that needs a new dependency, external service, or paid API. Those need the user's approval.
 
-- **Context**: why this issue, the numbered acceptance criteria, explore findings
-- **Approach**: design decisions and trade-offs, which layer each piece lives in (UI → route handler/server action → `src/lib/*`; rules only in `src/lib/domain`)
-- **Files**: new and modified, with one line each. Each file has one clear job. Files that change together live together.
-- **Interfaces**: the exact function names, signatures, and Zod schemas that tasks produce and consume, so later steps don't make up their own names
-- **Review focus**: the 3–5 inputs or failure modes the PRD implies but doesn't spell out, most likely first. Examples: a 0-byte or exactly-10 MB file, a provider timeout partway through polling, the same photo restored twice at once, an expired visitor cookie, another user's id in the URL. A reasonable user's expectation counts as a requirement even when the PRD is silent. Give each one a test in the task that owns the code.
-- **Commit sequence**: 🔴 test / 🟢 feat / 🔵 refactor steps, each Conventional Commit ending in `(#<issue>)`. A task is the smallest unit with its own test cycle that a reviewer could reject separately from its neighbors. Fold setup and config into the task that needs them.
-- **Spec**: link the issue and the PRD sections the plan follows from
+### Phase 2: Plan, then wait for approval
 
-Show the plan to the user and **wait for approval** before implementing. If an architecture decision in CLAUDE.md would change, call that out: CLAUDE.md must be updated in the same PR.
+Write `docs/plans/<n>-<short-name>.md` in the same shape as `docs/plans/5-database.md`:
 
-## Phase 3: Implement
+- **Context**: why this issue, the numbered acceptance criteria, explore findings (including prerequisites and anything already done)
+- **Approach**: design decisions and trade-offs, and which layer each piece lives in
+- **Files**: new and modified, with one line each
+- **Interfaces**: the exact function names, signatures, and Zod schemas that later steps rely on
+- **Review focus**: the 3–5 inputs or failure modes the PRD implies but doesn't spell out, most likely first. Each one gets a test in the task that owns the code.
+- **Out of scope**: the criteria or parts deliberately left for later, and why
+- **Commit sequence**: 🔴 `test` / 🟢 `feat` / 🔵 `refactor` steps, each a Conventional Commit ending in `(#<n>)`
 
-- Clean tree required. Branch off up-to-date `main`: `git checkout -b feat/<issue>-<short-kebab-description>`.
-- First commit: `docs(<scope>): add plan for <feature> (#<issue>)`.
-- For each behavior in the plan:
-  1. 🔴 Write the failing test; run it and confirm it fails for the right reason; commit `test(...)`.
-  2. 🟢 Minimal code to pass; run the full definition-of-done checks; commit `feat(...)`.
-  3. 🔵 Refactor if worthwhile, checks still green; commit `refactor(...)`.
-- Project rules to keep in mind while implementing:
-  - Zod at every boundary, shared schemas in `src/lib/validation`
-  - `import "server-only"` for anything that reads secrets
-  - thin route handlers that return `{ error: { code, message } }` on failure
-  - progress, error, and retry states for restoration UI
-  - mobile-first at 375px with light and dark theme tokens
-  - no `any`, no `console.log`, and nothing logged about images, file names, or emails
-  - Schema changes only via `npm run db:generate`.
-- If the plan turns out wrong mid-way, stop, update the plan file, and tell the user.
+Show the user a short summary of the plan and **stop until they approve it**. If an architecture decision in CLAUDE.md would change, say so: CLAUDE.md must be updated in the same PR.
 
-## Phase 4: Verify and hand off
+### Phase 3: Implement (after approval)
+
+1. The tree must be clean. Run `git switch main && git pull && git checkout -b feat/<n>-<short-kebab-description>`.
+2. Commit the plan first: `docs(<scope>): add plan for <feature> (#<n>)`.
+3. For each task in the plan:
+   - 🔴 Write the failing test. Run it and show it **fails for the right reason**. Commit `test(...)`.
+   - 🟢 Write the minimal code to pass. Run the full checks. Commit `feat(...)`.
+   - 🔵 Refactor if worthwhile, with checks still green. Commit `refactor(...)`.
+4. If the plan turns out wrong, stop, update the plan file (and commit it), and tell the user before continuing.
+
+### Phase 4: Verify and hand off
 
 ```bash
 npm run lint && npm run format:check && npm run typecheck && npm test
-npm run db:check   # if db code or migrations changed
+npm run db:check   # if src/lib/db or drizzle/ changed
+npm run build      # if src/app or config changed
 ```
 
-**Evidence before claims:** run each command in this turn and read its output and exit code before saying it passes. "Tests pass" is not the same as "requirements met": re-read the plan and check each acceptance criterion and each review-focus item one by one.
+Then re-read the plan and check each acceptance criterion and each review-focus item one by one. Suggest running `/review` before opening a PR.
 
-Before handing off, consider running `/review` on the branch for a second look.
+## Constraints
 
-Report: what was built, every acceptance criterion with ✅ or ❌ and evidence, the commit list (`git log --oneline main..`), and anything left for the user (e.g. env vars, provisioning). Ask before pushing or opening a PR. The PR body lists the acceptance criteria as a checklist and links the plan file.
+**Must**
+
+- Wait for the user to approve the plan before writing any non-plan code.
+- Commit each test before the code that makes it pass, so the history shows red → green.
+- Follow the CLAUDE.md conventions:
+  - Zod at every boundary, with shared schemas in `src/lib/validation`
+  - `import "server-only"` for anything that reads secrets
+  - thin route handlers that return `{ error: { code, message } }`
+  - pure `src/lib/domain`
+  - mobile-first at 375px with light and dark tokens
+- Generate schema changes with `npm run db:generate`.
+- Run every check in this session before claiming it passes.
+
+**Must not**
+
+- Build PRD §4 non-goals, or features outside this issue's acceptance criteria.
+- Add a dependency, external service, or paid API without approval.
+- Use `any`, `@ts-ignore`, `!` on external data, `console.log`, or `runtime = "edge"`.
+- Log image URLs, file names, emails, or passwords.
+- Call a real AI provider, read `.env*`, commit to `main`, push, open a PR without asking, force-push, or merge.
+- Skip, delete, or weaken tests.
+
+## Expected behavior
+
+**Stop points**, each ending with a question to the user:
+
+1. After Explore, if the issue is out of scope, already done, or blocked by a missing prerequisite with nothing that can be built now
+2. After Plan: always (approval gate)
+3. During Implement, if the plan has to change
+
+**After the plan, the message contains:** the plan's path, the acceptance criteria with done / partly / not started, the prerequisites, the review-focus list, and the commit sequence, then "Approve this plan?"
+
+**After implementing, the final message contains:**
+
+1. What was built (2–3 lines)
+2. An acceptance-criteria table: criterion | ✅ / ❌ / deferred | evidence (test name or `file:line`)
+3. Review-focus items with the test that covers each one
+4. Checks: each command with ✅ or ❌ and the test count
+5. Commits: the output of `git log --oneline main..`
+6. Follow-ups for the user (env vars, provisioning, deferred criteria), then "Run /review, then push and open a PR?"
 
 ---
+
 Planning and verification rules adapted from [obra/superpowers](https://github.com/obra/superpowers) (MIT): `writing-plans`, `test-driven-development`, `verification-before-completion`.

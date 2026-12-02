@@ -1,89 +1,129 @@
 ---
 name: review
-description: Review an Unfade change (current branch, a PR number, or staged changes) against CLAUDE.md rules, PRD acceptance criteria, security/privacy rules, and test quality. Read-only; reports findings by severity. Use when the user asks to review a PR, branch, or diff.
+description: Review an Unfade change (current branch, a PR number, or a branch name) against CLAUDE.md rules, PRD acceptance criteria, security/privacy rules, and test quality. Read-only; reports verified findings by severity with a merge verdict. Use when the user asks to review a PR, branch, or diff.
 argument-hint: "[PR-number | branch]  (default: current branch vs main)"
-allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(gh issue view:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npx vitest:*)
+allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(git branch:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(gh issue view:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npx vitest:*)
 ---
 
-# Review: ${ARGUMENTS:-current branch}
+# Review: $ARGUMENTS
 
-This is a **read-only** review. Don't edit files, commit, or post comments unless the user asks afterwards. Don't move HEAD or change the index. To look at a different revision, use `git show <sha>:<path>`. Running the checks on a PR you haven't checked out needs the user's OK first, and then a separate `git worktree add`.
+## Inputs
 
-**The spec is a vision, not a complete list.** If the PRD says nothing about an input (an empty file, a double click on Restore, an expired cookie), judge by what a reasonable user would expect. The PRD saying nothing doesn't make breaking acceptable.
+- `$ARGUMENTS`, which can be:
+  - a PR number, e.g. `24`
+  - a branch name
+  - empty, which means the current branch compared with `main`, plus any uncommitted changes
+- CLAUDE.md and `docs/PRD.md` are already in context. They're the rules this review checks against.
 
-## 1. Get the change
+## Instructions
 
-- PR number: `gh pr view $ARGUMENTS`, `gh pr diff $ARGUMENTS`, `gh pr checks $ARGUMENTS`.
-- Branch name: `git diff main...$ARGUMENTS`, `git log --oneline main..$ARGUMENTS`.
-- Nothing given: `git diff main...HEAD` plus `git diff` / `git diff --staged` for uncommitted work.
-- Find the linked issue (branch name `<type>/<issue>-…` or the PR body) and read its acceptance criteria with `gh issue view`, plus the PRD section.
-- Read changed files in full where context matters, not just the hunks.
+### 1. Get the change
 
-## 2. Checklist
+- **PR number**: run `gh pr view $ARGUMENTS --json title,body,headRefName,baseRefName,state,commits`, `gh pr diff $ARGUMENTS` and `gh pr checks $ARGUMENTS`. If the PR is merged, review its merge commit range: `git log --oneline <merge>^1..<merge>^2` and `git diff <merge>^1...<merge>^2`.
+- **Branch**: run `git diff main...$ARGUMENTS` and `git log --oneline main..$ARGUMENTS`.
+- **Empty**: run `git diff main...HEAD`, `git diff`, and `git diff --staged`. If all three are empty, say there's nothing to review and stop.
+- Find the linked issue or issues from the branch name or PR body. Read them with `gh issue view`, and copy their acceptance criteria.
+- Read each changed file **in full** where you need the context, not just the diff hunks. Read files at the reviewed revision with `git show <sha>:<path>`.
 
-**Correctness and acceptance criteria**
-- Does each acceptance criterion have code *and* a test? Mark each one met, partly met, or missing.
-- Logic bugs, unhandled edge cases, wrong status transitions (`queued → processing → succeeded | failed` only through the `src/lib/domain` function), option order restore → faces → colorize → upscale.
+### 2. Check each area
+
+**Acceptance criteria**
+
+- For each criterion: is there code, and a test that would fail without that code? Mark it met, partly met, or not met.
+
+**Correctness**
+
+- Logic errors and edge cases, judged by what a reasonable user would expect even where the PRD is silent.
+- Restoration status changes go through the one `src/lib/domain` function.
+- Options run in the order restore → faces → colorize → upscale.
 
 **Architecture (CLAUDE.md decisions 1–8)**
-- `src/lib/domain` stays pure (no Next.js, DB, or provider imports).
-- Provider SDKs imported only inside `src/lib/restoration/`.
-- No image bytes through a function body; uploads go direct to Blob with type and size enforced at the token route.
-- Provider URLs never reach the client; results are copied to private Blob.
-- Images served only through an ownership-checked route.
+
+- `src/lib/domain` stays pure.
+- Provider SDKs are imported only in `src/lib/restoration/`.
+- No image bytes go through a function body.
+- Provider URLs never reach the client.
+- Images are served only through an ownership-checked route.
 - No `runtime = "edge"`.
-- If an architecture decision changed, CLAUDE.md is updated in the same PR.
+- If a decision changed, CLAUDE.md is updated in the same PR.
 
 **Security and privacy**
-- Secrets only in modules with `import "server-only"`.
-- Zod validation on every external input (body, params, env, provider response).
-- Auth/ownership checks on every route touching user data.
-- Rate limits on restoration and login.
-- Nothing logged about image URLs, file names, emails, or passwords.
-- Delete paths remove both original and restored Blobs.
-- No real photos committed.
+
+- Secrets are read only in `server-only` modules.
+- Zod validates every external input (bodies, params, env, provider responses).
+- Ownership is checked on every route that touches user data.
+- Restoration and login are rate-limited.
+- Nothing logs image URLs, file names, emails, or passwords.
+- Deleting removes both the original and the restored Blob.
+- No real photos are committed.
 
 **Conventions**
+
 - No `any`, `@ts-ignore`, `!` on external data, or `console.log`.
-- kebab-case files, named exports, Server Components unless interactive.
-- Thin route handlers with `{ error: { code, message } }` and correct status codes.
-- DB access only via `src/lib/db`.
-- Migrations generated (not hand-edited), applied migrations untouched.
-- Mobile-first 375px, light and dark tokens, not stock shadcn.
+- kebab-case files and named exports.
+- Thin route handlers returning `{ error: { code, message } }`.
+- DB access only through `src/lib/db`.
+- Migrations are generated, never hand-edited, and applied migrations are untouched.
 - New dependencies were approved.
 
 **Tests**
-- Tests were written first: check that the git history has `test(...)` commits before `feat(...)`.
-- Tests assert behavior, not implementation.
+
+- Tests were written first: for each feature, the `test(...)` commit comes before its `feat(...)` commit.
+- Tests check behavior, not implementation details.
 - DB tests use `setupTestDb()` and `pgErrorCode()`.
-- No real provider calls.
-- No skipped, deleted, or weakened tests.
-- Domain coverage is near 95%.
+- No test calls a real provider.
+- No test is skipped, deleted, or weakened.
 
 **Git hygiene**
-- Branch name `<type>/<issue>-<description>`.
+
+- Branch named `<type>/<issue>-<description>`.
 - Conventional Commits ending in `(#issue)`.
-- PR body lists the acceptance criteria as a checklist.
+- The PR body lists the acceptance criteria as a checklist.
 
-## 3. Run the checks
+### 3. Check every finding before you report it
 
-Run `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` (and `npm run db:check` if db files changed) on the checked-out branch, or read `gh pr checks` for a PR you haven't checked out. Report actual results.
+For each candidate issue, open the exact line and confirm it's real. If you can, show it with a command: run the test, `grep`, or a short `npx vitest run -t`. Drop any finding you can't confirm, or label it **unverified** and explain what would confirm it.
 
-## 4. Report
+### 4. Run the checks
 
-Start with **Strengths**: what's done well, with specific file references. Accurate praise helps the author trust the rest of the review.
+- **On the checked-out branch** (empty argument, or a branch that's checked out): run `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, and also `npm run db:check` if the DB changed.
+- **On a PR that isn't checked out**: read `gh pr checks` instead. Don't check out anything.
 
-Then group findings by their real severity (not everything is blocking):
+## Constraints
 
-- **🔴 Blocking**: bugs, security or privacy violations, broken architecture rules, unmet acceptance criteria, failing checks
-- **🟡 Should fix**: convention breaks, missing tests or edge cases
-- **🟢 Nit**: optional polish
+**Must**
 
-Each finding gets `file:line`, what's wrong, why it matters (cite the CLAUDE.md rule or PRD section), and a concrete fix. Only report problems you verified in the code; say when you're unsure. Never say "looks good" about code you didn't read. Don't comment on code you didn't open.
+- Stay read-only: never edit files, stage, commit, check out, move HEAD, post PR comments, or approve or merge.
+- Base every finding on code you read, with its `file:line`.
+- Rate severity honestly: style is never 🔴.
 
-**Set aside**: list each behavior you considered but judged out of scope for this change, one line each with the reason, so nothing is dropped without anyone knowing. Write "none" if there are none.
+**Must not**
 
-End with the acceptance-criteria table and a verdict, **Ready to merge: Yes / With fixes / No**, plus a 1–2 sentence reason. You never merge, even if asked to here: that's for a team member.
+- Say "looks good" about code you didn't read.
+- Report a guess as fact.
+- Pad the review with generic advice that isn't tied to a line.
+- Merge or close the PR, even if asked to within this review. That's a team member's job.
+
+## Expected behavior
+
+**Output: one message in this order**
+
+1. **Scope**: what you reviewed (PR or branch, base..head, files changed, linked issues)
+2. **Strengths**: 2–4 specific points, each with a `file` or `file:line`
+3. **Findings**, grouped:
+   - **🔴 Blocking**: bugs, security or privacy violations, broken architecture rules, unmet acceptance criteria, failing checks
+   - **🟡 Should fix**: convention breaks, missing tests or edge cases
+   - **🟢 Nit**: optional polish
+
+   Each finding is `file:line`, then what's wrong, why it matters (the CLAUDE.md rule or PRD section), the evidence, and a concrete fix. If a group is empty, write "None."
+
+4. **Acceptance criteria**: a table of criterion | met / partly / not met | evidence
+5. **Checks**: each command with its result, or `gh pr checks` output
+6. **Set aside**: behaviors you considered but judged out of scope, one line each with the reason, or "None"
+7. **Verdict**: `Ready to merge: Yes | With fixes | No`, plus a 1–2 sentence reason
+
+Afterwards, offer to: open issues for 🔴/🟡 findings, or run `/fix-issue` on one. Do neither without the user's OK.
 
 ---
+
 Review rules adapted from [obra/superpowers](https://github.com/obra/superpowers) (MIT): `requesting-code-review/code-reviewer.md`.

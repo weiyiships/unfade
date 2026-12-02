@@ -1,68 +1,96 @@
 ---
 name: fix-issue
-description: Fix a bug from a GitHub issue in Unfade end to end — read the issue, reproduce it with a failing test, fix it, verify, and commit on an issue branch. Use when the user asks to fix an issue or bug by number (e.g. "/fix-issue 31", "fix #31").
+description: Fix a bug from a GitHub issue in Unfade end to end — read the issue, find the root cause, reproduce it with a failing test, fix it, verify, and commit on a fix branch. Use when the user asks to fix an issue or bug by number (e.g. "/fix-issue 31", "fix #31").
 argument-hint: <issue-number>
 ---
 
 # Fix issue #$ARGUMENTS
 
-Follow CLAUDE.md throughout. This skill only adds the order of work.
+## Inputs
 
-## 1. Understand
+- `$ARGUMENTS`: a GitHub issue number. If it's empty or not a number, ask for one and stop. Don't guess.
+- CLAUDE.md and `docs/PRD.md` are already in context and take precedence over this skill.
 
-- `gh issue view $ARGUMENTS --comments`. If no number was given, ask for one; don't guess.
-- Restate the bug in one or two sentences: expected vs. actual behavior, and the PRD section / acceptance criterion it violates (check `docs/PRD.md`).
-- If the issue is really a new feature, say so and suggest `/add-feature` instead.
-- If the issue is ambiguous or you can't tell what "fixed" means, ask before writing code.
+## Instructions
 
-## 2. Branch
+### 1. Understand the issue
 
-- `git status` must be clean; if not, stop and ask.
-- From an up-to-date `main`: `git switch main && git pull` (ask if pull needs permission), then `git checkout -b fix/$ARGUMENTS-<short-kebab-description>`.
+- Run `gh issue view $ARGUMENTS --comments`.
+- Restate the bug in 1–2 sentences: **expected** vs. **actual** behavior, and the PRD section or acceptance criterion it breaks.
+- If it's really a new feature (no existing behavior is wrong), say so, suggest `/add-feature $ARGUMENTS`, and stop.
+- If "fixed" can't be defined from the issue, ask the user and stop.
 
-## 3. Find the root cause (no fixes yet)
+### 2. Branch
 
-**Iron law: no fix without a root-cause investigation first.** A fix for the symptom only is a failure.
+- `git status` must be clean. If it isn't, show the changes, ask what to do, and stop.
+- `git switch main && git pull`, then `git checkout -b fix/$ARGUMENTS-<short-kebab-description>`.
 
-1. **Read the errors fully**: the whole stack trace, line numbers, and error codes (e.g. the `PG` codes in `src/lib/db/pg-error.ts`).
-2. **Reproduce it reliably.** If you can't reproduce it, gather more data. Don't guess.
-3. **Check recent changes**: `git log --oneline -15 -- <paths>` and `git diff` on the files involved.
-4. **Trace the bad value back to where it starts.** Follow the layers in order: UI → route handler → `src/lib/*` → DB or provider. Business-rule bugs usually start in `src/lib/domain`, DB bugs in `src/lib/db`, and provider bugs in `src/lib/restoration`. Fix the bug where it starts, not where it shows up.
-5. **Compare with code that works**: find similar code in the repo that works and list every difference.
-6. **State one hypothesis**: "X is the root cause because Y." Test it with the smallest possible change, one variable at a time.
+### 3. Find the root cause (no fixes yet)
 
-Stop and go back to step 1 if you catch yourself thinking "just try X", "quick fix for now", or "probably X", or proposing several changes at once.
+1. Read the errors fully: stack traces, line numbers, and error codes (e.g. the `PG` codes in `src/lib/db/pg-error.ts`).
+2. Reproduce it reliably. If you can't, gather more data. Don't guess.
+3. Check recent changes: `git log --oneline -15 -- <paths>` and `git diff` on the files involved.
+4. Trace the bad value back to where it starts: UI → route handler → `src/lib/*` → DB or provider. Business-rule bugs usually start in `src/lib/domain`, DB bugs in `src/lib/db`, and provider bugs in `src/lib/restoration`.
+5. Compare with similar code in the repo that works, and list every difference.
+6. Write down **one** hypothesis: "X is the root cause because Y."
 
-## 4. Red: reproduce with a failing test
+### 4. Red: a failing test that reproduces the bug
 
-- Write the smallest test that fails because of the bug, colocated as `*.test.ts(x)`.
-- DB-touching tests use `setupTestDb()` (PGlite); provider tests use `FakeProvider` or fixtures. Never a real AI provider.
-- Run it (`npx vitest run <file>`) and confirm it fails **for the right reason**. Show the failure output.
+- Write the smallest test that fails _because of the bug_, colocated as `*.test.ts(x)`.
+- Tests that touch the DB use `setupTestDb()`. Provider tests use `FakeProvider` or HTTP fixtures.
+- Run `npx vitest run <file>`. Show the failing output and explain why it's the right failure, not an import or typo error.
 - Commit: `test(<scope>): add failing test for <bug> (#$ARGUMENTS)`
 
-## 5. Green: fix
+### 5. Green: fix the root cause
 
-- Make one minimal change that fixes the root cause. No "while I'm here" changes and no bundled refactors.
-- If a schema change is needed: edit `src/lib/db/schema.ts`, run `npm run db:generate`, never edit an applied migration.
-- **Prove the regression test works**: the test passes with the fix, fails when you temporarily revert the fix, and passes again when you restore it.
-- **If the fix doesn't work**, don't stack another fix on top of it. Go back to step 3 with what you learned. **After 3 failed fixes, stop**: the architecture is probably the problem, so discuss it with the user before trying a fourth.
+- Make one minimal change at the root cause.
+- If the schema must change: edit `src/lib/db/schema.ts`, then run `npm run db:generate`.
+- Prove the regression test works: it passes with the fix, **fails** with the fix temporarily reverted, and passes again when you restore it. Show all three results.
+- If the fix doesn't work, go back to step 3 with the new evidence. **After 3 failed fixes, stop** and discuss the design with the user.
 - Commit: `fix(<scope>): <what was fixed> (#$ARGUMENTS)`
 
-## 6. Verify (definition of done)
-
-Run and show results of:
+### 6. Verify
 
 ```bash
 npm run lint && npm run format:check && npm run typecheck && npm test
+npm run db:check   # only if src/lib/db or drizzle/ changed
 ```
 
-Also run `npm run db:check` if anything under `src/lib/db` or `drizzle/` changed. If anything fails, fix it — never skip, delete, or weaken a test.
+### 7. Report and hand off
 
-**Evidence before claims:** only say "fixed" or "passing" if you ran the command in this turn, read its output and exit code, and the output shows it. Words like "should", "probably", and "seems to" mean you haven't verified yet.
+Report in the format under **Expected behavior**, then ask whether to push and open a PR. If the user says yes, the PR body has a `Fixes #$ARGUMENTS` line, the acceptance criteria as a checklist, and the root-cause explanation.
+
+## Constraints
+
+**Must**
+
+- Find the root cause before changing any non-test code.
+- Commit a failing test before the fix, so the git history shows red → green.
+- Run every check in this session and read its output and exit code before claiming it passes.
+- Ask before pushing, opening a PR, adding a dependency, or running `db:migrate`.
+
+**Must not**
+
+- Fix more than one thing, or add "while I'm here" refactors or features.
+- Skip, delete, or weaken any existing test, or loosen a lint, type, or Zod rule to make the bug go away.
+- Edit an applied migration or anything in `drizzle/meta/`.
+- Call a real AI provider, read `.env*`, commit to `main`, force-push, or merge.
+- Use "should", "probably", or "seems to" about results you haven't verified.
+
+## Expected behavior
+
+**Stops early when:** there's no or an invalid issue number, the issue is a feature, it's unclear what "fixed" means, the tree is dirty, or 3 fixes have failed. Each stop ends with a clear question to the user.
+
+**On success, the final message contains, in order:**
+
+1. **Bug**: expected vs. actual, in one line
+2. **Root cause**: `file:line`, and why it happened
+3. **Fix**: what changed and why that's the root cause rather than the symptom
+4. **Regression test**: its name and file, plus the pass / fail-without-fix / pass evidence
+5. **Checks**: each command with ✅ or ❌ and the test count
+6. **Commits**: the output of `git log --oneline main..`
+7. **Next**: "Push and open a PR?"
 
 ---
+
 Debugging and verification rules adapted from [obra/superpowers](https://github.com/obra/superpowers) (MIT): `systematic-debugging`, `verification-before-completion`.
-
-## 7. Report
-
-Summarize: root cause, the fix, the test that guards it, and the commands you ran with their results. Ask whether to push and open a PR (pushing and `gh pr create` need the user's OK). If they say yes, the PR body has a `Fixes #$ARGUMENTS` line and the issue's acceptance criteria as a checklist.
