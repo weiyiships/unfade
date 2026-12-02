@@ -37,7 +37,7 @@ You chose #5 over #8. #8's "a `photo` row is created" criterion needs a database
   - `users(id uuid pk, name, email, password_hash, created_at)` with a unique index on `lower(email)`
   - `photos(id uuid pk, user_id uuid null → users.id on delete cascade, original_url, file_name, width, height, created_at)` with check constraints `width > 0`, `height > 0`
   - `restorations(id uuid pk, photo_id → photos.id on delete cascade, options_json jsonb $type<RestorationOptions>, status pgEnum from RESTORATION_STATUSES default 'queued', result_url null, error null, created_at, completed_at null)`
-- `src/lib/db/client.ts`: `parseDbEnv(env)` (Zod, clear error) and `getDb()` (Neon), with `import "server-only"`
+- `src/lib/db/client.ts`: `parseDbEnv(env)` (Zod, clear error) and `getDb()` (Neon), with `import "server-only"`. Later, #25 moved `parseDbEnv` to `src/lib/db/db-env.ts` so `drizzle.config.ts` can share it.
 - `src/lib/db/test-db.ts`: `createTestDb()`, which starts PGlite and runs `migrate()` from `drizzle/`
 - `src/lib/db/*.test.ts`: tests per table and for the client env
 - `drizzle/0000_*.sql` + meta: generated migration (committed)

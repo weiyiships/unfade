@@ -3,6 +3,7 @@ import type { RestorationOptions } from "@/lib/domain/restoration-options";
 import { RESTORATION_STATUSES } from "@/lib/domain/restoration-status";
 import {
   check,
+  index,
   integer,
   jsonb,
   pgEnum,
@@ -46,6 +47,9 @@ export const photos = pgTable(
   (t) => [
     check("photos_width_positive", sql`${t.width} > 0`),
     check("photos_height_positive", sql`${t.height} > 0`),
+    // Postgres doesn't index FK columns. Serves the users → photos cascade,
+    // FR-6 history by user, and the visitor cleanup (user_id IS NULL, created_at < cutoff).
+    index("photos_user_id_created_at_idx").on(t.userId, t.createdAt),
   ],
 );
 
@@ -54,15 +58,23 @@ export const restorationStatus = pgEnum(
   RESTORATION_STATUSES,
 );
 
-export const restorations = pgTable("restorations", {
-  id: id(),
-  photoId: uuid("photo_id")
-    .notNull()
-    .references(() => photos.id, { onDelete: "cascade" }),
-  optionsJson: jsonb("options_json").$type<RestorationOptions>().notNull(),
-  status: restorationStatus("status").notNull().default("queued"),
-  resultUrl: text("result_url"),
-  error: text("error"),
-  createdAt: createdAt(),
-  completedAt: timestamp("completed_at", { withTimezone: true }),
-});
+export const restorations = pgTable(
+  "restorations",
+  {
+    id: id(),
+    photoId: uuid("photo_id")
+      .notNull()
+      .references(() => photos.id, { onDelete: "cascade" }),
+    optionsJson: jsonb("options_json").$type<RestorationOptions>().notNull(),
+    status: restorationStatus("status").notNull().default("queued"),
+    resultUrl: text("result_url"),
+    error: text("error"),
+    createdAt: createdAt(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [
+    // Serves the photos → restorations cascade (one lookup per deleted photo)
+    // and the FR-6 history join.
+    index("restorations_photo_id_created_at_idx").on(t.photoId, t.createdAt),
+  ],
+);

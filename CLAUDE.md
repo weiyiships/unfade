@@ -17,6 +17,7 @@ Product requirements (imported so they are always in context):
 - Quality bars: PRD §8 Non-functional requirements
 - How the `/init` baseline was turned into this file: `docs/claude/init-iteration.md`
 - Context management for long sessions: `docs/claude/context-management.md`
+- Read-only access to the local dev database through the `unfade-db` MCP server (setup, tools, limits): `docs/claude/mcp-postgres.md`
 - Browser checks at 375px, light and dark mode (Playwright MCP server): `docs/claude/mcp-playwright.md`
 
 ## Project status
@@ -64,7 +65,7 @@ These follow from the PRD and from platform limits. Change one only by updating 
 5. **Copy results into our storage:** provider output URLs are temporary. On success, copy the result into our private Blob store, save that URL, and never return a provider URL to the client.
 6. **Fixed option pipeline:** combined options always run in the order restore → faces → colorize → upscale (PRD FR-3). Upscaling runs last so the slower models work on the smaller image.
 7. **Private images:** images are served only through a route that checks ownership. Account users are identified by the auth JWT. Visitors get an anonymous signed session cookie that owns their uploads for 24 hours. A daily Vercel Cron job deletes visitor photos older than 24 hours from both Blob and Postgres.
-8. **Secrets stay server-side:** provider, Blob, and DB credentials are read only in modules that start with `import "server-only"`.
+8. **Secrets stay server-side:** provider, Blob, and DB credentials are read only in modules that start with `import "server-only"`. One exception: `drizzle.config.ts` runs in drizzle-kit, outside Next.js, so `src/lib/db/drizzle-env.ts` and `src/lib/db/db-env.ts` read `DATABASE_URL` without it. They only parse the env object they are given, and only `drizzle.config.ts`, `client.ts`, and each other import them.
 
 ## Coding conventions
 
