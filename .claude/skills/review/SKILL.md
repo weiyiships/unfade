@@ -2,7 +2,7 @@
 name: review
 description: Review an Unfade change (current branch, a PR number, or a branch name) against CLAUDE.md rules, PRD acceptance criteria, security/privacy rules, and test quality. Read-only; reports verified findings by severity with a merge verdict. Use when the user asks to review a PR, branch, or diff.
 argument-hint: "[PR-number | branch]  (default: current branch vs main)"
-allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(git branch:*), Bash(git fetch:*), Bash(git rev-parse:*), Bash(gh issue list:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(gh issue view:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npx vitest:*)
+allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(git branch:*), Bash(git fetch:*), Bash(git rev-parse:*), Bash(gh issue list:*), Bash(grep:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(gh issue view:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npx vitest:*)
 ---
 
 # Review: $ARGUMENTS
@@ -26,7 +26,7 @@ allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git sho
 - **Empty**: run `git diff main...HEAD`, `git diff`, and `git diff --staged`. If all three are empty, say there's nothing to review and stop.
 - Find the linked issue or issues from the branch name or PR body. Read them with `gh issue view`, and copy their acceptance criteria.
 - Read each changed file **in full** where you need the context, not just the diff hunks. Read files at the reviewed revision with `git show <sha>:<path>`. To read several files in one call, list them all: `git show <sha>:a.ts <sha>:b.ts`.
-- **One plain command per Bash call.** Don't use shell variables (`M=…`), `for` loops, `;` chains, or `( … )` subshells. They don't match this skill's pre-approved tools, so they get denied and waste a turn. Use the Grep and Read tools rather than `grep`, `sed`, or `cat`.
+- **One plain command per Bash call.** Don't use shell variables (`M=…`), `for` loops, `;` chains, or `( … )` subshells. They don't match this skill's pre-approved tools, so they get denied and waste a turn. Use the Read tool rather than `sed` or `cat`. Plain `grep` (one command, no pipes) is allowed for searching large files, including minified ones in `node_modules`.
 
 ### 2. Check each area
 
