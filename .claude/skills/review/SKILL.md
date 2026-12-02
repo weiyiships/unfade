@@ -2,7 +2,7 @@
 name: review
 description: Review an Unfade change (current branch, a PR number, or a branch name) against CLAUDE.md rules, PRD acceptance criteria, security/privacy rules, and test quality. Read-only; reports verified findings by severity with a merge verdict. Use when the user asks to review a PR, branch, or diff.
 argument-hint: "[PR-number | branch]  (default: current branch vs main)"
-allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(git branch:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(gh issue view:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npx vitest:*)
+allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(git branch:*), Bash(git fetch:*), Bash(git rev-parse:*), Bash(gh issue list:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh pr checks:*), Bash(gh issue view:*), Bash(npm run lint), Bash(npm run format:check), Bash(npm run typecheck), Bash(npm test), Bash(npm run db:check), Bash(npx vitest:*)
 ---
 
 # Review: $ARGUMENTS
@@ -19,7 +19,9 @@ allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git log:*), Bash(git sho
 
 ### 1. Get the change
 
-- **PR number**: run `gh pr view $ARGUMENTS --json title,body,headRefName,baseRefName,state,commits`, `gh pr diff $ARGUMENTS` and `gh pr checks $ARGUMENTS`. If the PR is merged, review its merge commit range: `git log --oneline <merge>^1..<merge>^2` and `git diff <merge>^1...<merge>^2`.
+- **PR number**: run `gh pr view $ARGUMENTS --json title,body,headRefName,baseRefName,state,mergeCommit`, `gh pr diff $ARGUMENTS --name-only`, and `gh pr checks $ARGUMENTS`.
+  - **Merged PR**: review the range `<merge>^1..<merge>^2`. Read the commits with `git log --oneline --reverse <merge>^1..<merge>^2`, and read files at the merge commit with `git show <merge>:<path>`.
+  - **Open PR**: `gh pr diff $ARGUMENTS`. Read files with `git show origin/<headRefName>:<path>` after `git fetch origin <headRefName>`; fetching doesn't move HEAD.
 - **Branch**: run `git diff main...$ARGUMENTS` and `git log --oneline main..$ARGUMENTS`.
 - **Empty**: run `git diff main...HEAD`, `git diff`, and `git diff --staged`. If all three are empty, say there's nothing to review and stop.
 - Find the linked issue or issues from the branch name or PR body. Read them with `gh issue view`, and copy their acceptance criteria.
@@ -87,7 +89,7 @@ For each candidate issue, open the exact line and confirm it's real. If you can,
 ### 4. Run the checks
 
 - **On the checked-out branch** (empty argument, or a branch that's checked out): run `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, and also `npm run db:check` if the DB changed.
-- **On a PR that isn't checked out**: read `gh pr checks` instead. Don't check out anything.
+- **On a PR that isn't checked out**: always read `gh pr checks`. You can also run the checks locally, but only if `git diff --quiet <reviewed-sha> HEAD -- src drizzle package.json` says the working tree matches the reviewed code. Say which way you checked. Never check anything out.
 
 ## Constraints
 
@@ -115,12 +117,18 @@ For each candidate issue, open the exact line and confirm it's real. If you can,
    - **🟡 Should fix**: convention breaks, missing tests or edge cases
    - **🟢 Nit**: optional polish
 
-   Each finding is `file:line`, then what's wrong, why it matters (the CLAUDE.md rule or PRD section), the evidence, and a concrete fix. If a group is empty, write "None."
+   Each finding is `file:line`, then what's wrong, why it matters (the CLAUDE.md rule or PRD section), the evidence (a command and its output, or the quoted line), and a concrete fix. If a group is empty, write "None."
+
+   Label each finding with where it belongs:
+   - **[this PR]**: the change itself is wrong or incomplete
+   - **[follow-up #N]**: the change is fine for its own issue, but leaves a gap that a later issue must handle. Name that issue (find it with `gh issue list`).
+
+   A 🔴 finding must be **[this PR]**.
 
 4. **Acceptance criteria**: a table of criterion | met / partly / not met | evidence
 5. **Checks**: each command with its result, or `gh pr checks` output
 6. **Set aside**: behaviors you considered but judged out of scope, one line each with the reason, or "None"
-7. **Verdict**: `Ready to merge: Yes | With fixes | No`, plus a 1–2 sentence reason
+7. **Verdict**: `Ready to merge: Yes | With fixes | No`, plus a 1–2 sentence reason. For a PR that's already merged, use `Follow-ups needed: Yes | No` instead, and list the issues they belong to.
 
 Afterwards, offer to: open issues for 🔴/🟡 findings, or run `/fix-issue` on one. Do neither without the user's OK.
 
