@@ -17,6 +17,7 @@ Product requirements (imported so they are always in context):
 - Quality bars: PRD §8 Non-functional requirements
 - How the `/init` baseline was turned into this file: `docs/claude/init-iteration.md`
 - Context management for long sessions: `docs/claude/context-management.md`
+- Browser checks at 375px, light and dark mode (Playwright MCP server): `docs/claude/mcp-playwright.md`
 
 ## Project status
 
