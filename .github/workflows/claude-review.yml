@@ -1,0 +1,76 @@
+name: Claude PR review
+
+# Automatic AI review on every non-draft PR, using the same checklist as the
+# local review skill (.claude/skills/review/SKILL.md). It only reads code and
+# posts comments; CI (ci.yml) still owns lint, typecheck, and tests.
+#
+# Setup (repo admin, once):
+#   1. Install the Claude GitHub App: run /install-github-app in Claude Code,
+#      or install https://github.com/apps/claude on this repo.
+#   2. Add the repo secret ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN and
+#      switch the auth input below).
+#
+# Fork PRs are skipped (allow_fork_prs defaults to false), so secrets never
+# reach untrusted code.
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          use_sticky_comment: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            BASE: origin/${{ github.base_ref }}
+
+            Review this pull request. The PR branch is checked out in the
+            working directory, and CLAUDE.md and docs/PRD.md are the rules.
+
+            Follow the checklist in .claude/skills/review/SKILL.md (sections
+            "Check each area" and "Check every finding before you report it"),
+            with these CI differences:
+            - Do not run npm, tests, or builds. The CI workflow runs lint,
+              format, typecheck, db:check, and tests; read their status with
+              `gh pr checks` instead.
+            - Read the diff with `gh pr diff` and changed files with the Read
+              tool. Use `git log --oneline origin/${{ github.base_ref }}..HEAD`
+              to check commit order and messages.
+            - Only report findings you confirmed by reading the exact line.
+
+            Output, using GitHub comments only (no other messages):
+            1. For each confirmed finding, post an inline comment with
+               `mcp__github_inline_comment__create_inline_comment`
+               (confirmed: true), starting with its severity:
+               🔴 Blocking, 🟡 Should fix, or 🟢 Nit.
+            2. Post one top-level comment with `gh pr comment` containing:
+               scope, strengths (2-4, with file:line), findings grouped by
+               severity ("None." for empty groups), the acceptance criteria
+               table if a linked issue has criteria, and the verdict
+               `Ready to merge: Yes | With fixes | No` with a 1-2 sentence
+               reason.
+            Never approve, request changes, merge, or close the PR.
+          claude_args: |
+            --max-turns 40
+            --permission-mode default
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
