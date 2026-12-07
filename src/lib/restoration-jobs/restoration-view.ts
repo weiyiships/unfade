@@ -1,13 +1,7 @@
 import type { Restoration } from "@/lib/db/types";
-import type { RestorationStatus } from "@/lib/domain/restoration-status";
+import type { RestorationView } from "@/lib/validation/restoration-view";
 
-/** What the client sees of a restoration: never a stored or provider URL. */
-export type RestorationView = {
-  id: string;
-  status: RestorationStatus;
-  error: string | null;
-  resultImageUrl: string | null;
-};
+export type { RestorationView };
 
 export type JobResult =
   { ok: true; restoration: RestorationView } | { ok: false; code: "not_found" };
