@@ -78,9 +78,12 @@ export const NO_OPTIONS_MESSAGE = "Choose at least one option";
 
 // src/lib/db/restorations.ts
 export type DbClient = PgDatabase<PgQueryResultHKT, typeof schema>; // neon-http and PGlite both fit
+// Parses options with restorationOptionsSchema (throws ZodError) so only
+// canonical, defaults-applied JSON is written. Changed from `options: RestorationOptions`
+// during implementation so the db boundary validates too.
 export function insertQueuedRestoration(
   db: DbClient,
-  input: { photoId: string; options: RestorationOptions },
+  input: { photoId: string; options: RestorationOptionsInput },
 ): Promise<typeof restorations.$inferSelect>;
 export function parseStoredOptions(json: unknown): RestorationOptions; // throws InvalidStoredOptionsError
 export class InvalidStoredOptionsError extends Error {}
@@ -116,9 +119,9 @@ export function RestorationOptionsPicker(props: {
 1. `docs(options): add plan for restoration options (#12)`
 2. `refactor(options): move restoration options schema to src/lib/validation (#12)` 🔵 (tests move with the schema and stay green)
 3. `test(options): cover non-boolean, null, and non-object option values (#12)`: _changed during implementation._ The existing schema already rejects these values (Zod doesn't coerce without `z.coerce`), so the tests passed on the first run and there's no `feat` step. Their value was checked by temporarily switching `faces` and `upscale` to `z.coerce`: 2 tests failed, then the schema was restored.
-5. `test(db): add failing tests for saving and reading restoration options (#12)` 🔴
-6. `feat(db): add insertQueuedRestoration and parseStoredOptions (#12)` 🟢
-7. `chore(test): add React Testing Library and jsdom for component tests (#12)`
-8. `test(options): add failing tests for the restoration options picker (#12)` 🔴
-9. `feat(options): add restoration options picker (#12)` 🟢
-10. `refactor(options): …` 🔵 if anything is worth cleaning up
+4. `test(db): add failing tests for saving and reading restoration options (#12)` 🔴
+5. `feat(db): add insertQueuedRestoration and parseStoredOptions (#12)` 🟢
+6. `chore(test): add React Testing Library and jsdom for component tests (#12)`
+7. `test(options): add failing tests for the restoration options picker (#12)` 🔴
+8. `feat(options): add restoration options picker (#12)` 🟢
+9. `refactor(options): …` 🔵 if anything is worth cleaning up
