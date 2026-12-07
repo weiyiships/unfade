@@ -109,4 +109,58 @@ describe("restorations table", () => {
         .where(eq(restorations.photoId, photo.id)),
     ).toEqual([]);
   });
+
+  describe("provider job tracking (#11)", () => {
+    it("starts with no provider job, provider, or poll lease", async () => {
+      const photo = await createPhoto();
+      const [restoration] = await testDb()
+        .insert(restorations)
+        .values({ photoId: photo.id, optionsJson: options })
+        .returning();
+
+      expect(restoration).toMatchObject({
+        providerJobId: null,
+        provider: null,
+        pollingUntil: null,
+      });
+    });
+
+    it("saves and reads back the provider job id, provider, and lease", async () => {
+      const photo = await createPhoto();
+      const pollingUntil = new Date("2026-12-07T12:00:30.000Z");
+      const [inserted] = await testDb()
+        .insert(restorations)
+        .values({
+          photoId: photo.id,
+          optionsJson: options,
+          status: "processing",
+          providerJobId: "abc123.faces.upscale-2",
+          provider: "replicate",
+          pollingUntil,
+        })
+        .returning();
+
+      const [read] = await testDb()
+        .select()
+        .from(restorations)
+        .where(eq(restorations.id, inserted.id));
+      expect(read).toMatchObject({
+        providerJobId: "abc123.faces.upscale-2",
+        provider: "replicate",
+        pollingUntil,
+      });
+    });
+
+    it("rejects a provider outside the known adapters", async () => {
+      const photo = await createPhoto();
+
+      expect(
+        await pgErrorCode(
+          testDb().execute(
+            sql`insert into restorations (photo_id, options_json, provider) values (${photo.id}, '{}', 'midjourney')`,
+          ),
+        ),
+      ).toBe(PG.invalidTextRepresentation);
+    });
+  });
 });
