@@ -7,7 +7,11 @@ export type RestorationJob = {
 };
 
 export type ProviderStatus =
-  | { status: "processing" }
+  /**
+   * `providerJobId` is set when the provider moved on to the next step of a
+   * chained job: the caller must store it and poll it from now on.
+   */
+  | { status: "processing"; providerJobId?: string }
   | { status: "succeeded"; outputUrl: string }
   | { status: "failed"; error: string };
 

@@ -148,7 +148,16 @@ export class ReplicateProvider implements RestorationProvider {
       case "succeeded": {
         const outputUrl = outputUrlOf(prediction);
         if (!outputUrl) return { status: "failed", error: UNEXPECTED_RESPONSE };
-        return { status: "succeeded", outputUrl };
+        const [next, ...rest] = job.remaining;
+        if (!next) return { status: "succeeded", outputUrl };
+        // Chain: this step's output is the next step's input. Replicate has no
+        // idempotency key, so the caller must store the new id with a
+        // compare-and-set on the old one, or concurrent polls double-start.
+        const started = await this.createPrediction(next, outputUrl);
+        return {
+          status: "processing",
+          providerJobId: encodeJobId(started.id, rest),
+        };
       }
     }
   }
