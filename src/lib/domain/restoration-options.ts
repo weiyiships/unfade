@@ -47,6 +47,9 @@ function toStep(
   if (kind === "upscale") {
     return options.upscale ? { kind, factor: options.upscale } : null;
   }
+  // General restoration is on unless explicitly turned off (FR-2), matching
+  // the restorationOptionsSchema default.
+  if (kind === "restore") return options.restore === false ? null : { kind };
   return options[kind] ? { kind } : null;
 }
 
