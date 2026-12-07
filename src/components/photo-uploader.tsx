@@ -166,7 +166,7 @@ export function PhotoUploader() {
         <p className="text-base">Drag a photo here, or</p>
         <label
           htmlFor={inputId}
-          className={`bg-foreground text-background flex min-h-11 items-center rounded-lg px-4 text-base font-medium focus-within:outline-2 focus-within:outline-offset-2 ${
+          className={`bg-foreground text-background has-[:focus-visible]:outline-foreground flex min-h-11 items-center rounded-lg px-4 text-base font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${
             busy ? "cursor-not-allowed opacity-60" : "cursor-pointer"
           }`}
         >
