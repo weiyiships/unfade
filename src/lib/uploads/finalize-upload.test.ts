@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAX_UPLOAD_BYTES } from "@/lib/domain/upload-validation";
 import type { Owner } from "@/lib/db/ownership";
 import { photos } from "@/lib/db/schema";
@@ -153,9 +153,9 @@ describe("finalizeUpload", () => {
 
   it("accepts a file of exactly 10 MB", async () => {
     const store = new FakeImageStore();
-    const pathname = await uploaded(store, {
-      bytes: new Uint8Array(MAX_UPLOAD_BYTES),
-    });
+    const tenMegabyteJpeg = new Uint8Array(MAX_UPLOAD_BYTES);
+    tenMegabyteJpeg.set(jpegBytes);
+    const pathname = await uploaded(store, { bytes: tenMegabyteJpeg });
 
     const result = await finalizeUpload({
       db: testDb(),
@@ -165,6 +165,88 @@ describe("finalizeUpload", () => {
     });
 
     expect(result.ok).toBe(true);
+  });
+
+  describe("file signature (the bytes, not the declared label)", () => {
+    const ascii = (text: string) => new TextEncoder().encode(text);
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d,
+    ]);
+    const webpBytes = new Uint8Array([
+      ...ascii("RIFF"),
+      0x24,
+      0,
+      0,
+      0,
+      ...ascii("WEBP"),
+      ...ascii("VP8 "),
+    ]);
+
+    async function finalizeBytes(bytes: Uint8Array, contentType: string) {
+      const store = new FakeImageStore();
+      const pathname = await uploaded(store, { bytes, contentType });
+      const result = await finalizeUpload({
+        db: testDb(),
+        store,
+        owner: visitor(),
+        body: body(pathname),
+      });
+      return { result, url: (await store.stat(pathname))?.url ?? "" };
+    }
+
+    it("refuses HTML uploaded with an image/jpeg label, and saves nothing", async () => {
+      const { result, url } = await finalizeBytes(
+        ascii("<!doctype html><script>alert(1)</script>"),
+        "image/jpeg",
+      );
+
+      expect(result).toEqual({
+        ok: false,
+        status: 400,
+        code: "unsupported_type",
+        message: "Please upload a JPEG, PNG, or WebP photo.",
+      });
+      expect(
+        await testDb().select().from(photos).where(eq(photos.originalUrl, url)),
+      ).toEqual([]);
+    });
+
+    it("refuses a PNG labeled as a JPEG, since the stored type would be wrong", async () => {
+      const { result } = await finalizeBytes(pngBytes, "image/jpeg");
+
+      expect(result).toMatchObject({ ok: false, code: "unsupported_type" });
+    });
+
+    it.each([
+      ["a PNG", pngBytes, "image/png"],
+      ["a WebP", webpBytes, "image/webp"],
+    ])(
+      "accepts %s whose bytes match its label",
+      async (_label, bytes, type) => {
+        const { result } = await finalizeBytes(bytes, type);
+
+        expect(result.ok).toBe(true);
+      },
+    );
+
+    it("404s if the upload disappears before its bytes are read", async () => {
+      const store = new FakeImageStore();
+      const pathname = await uploaded(store);
+      vi.spyOn(store, "read").mockResolvedValueOnce(null);
+
+      const result = await finalizeUpload({
+        db: testDb(),
+        store,
+        owner: visitor(),
+        body: body(pathname),
+      });
+
+      expect(result).toMatchObject({
+        ok: false,
+        status: 404,
+        code: "not_found",
+      });
+    });
   });
 
   it("refuses to finalize the same upload twice, even for another owner", async () => {
