@@ -1,7 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 import { logError } from "./log";
 
-let stderr: ReturnType<typeof vi.spyOn>;
+let stderr: MockInstance<typeof console.error>;
 
 beforeEach(() => {
   stderr = vi.spyOn(console, "error").mockImplementation(() => undefined);
