@@ -2,6 +2,9 @@ import "server-only";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db/client";
+import { consumeRateLimit } from "@/lib/db/rate-limits";
+import { restorationLimitMessage } from "@/lib/domain/rate-limits";
+import { restorationLimitKey } from "@/lib/rate-limit/keys";
 import {
   configuredProviderName,
   selectProviderByName,
@@ -60,15 +63,40 @@ export async function postRestoration(request: NextRequest): Promise<Response> {
     const owner = await getRequestOwner(request);
     if (!owner) return errorResponse(404, "not_found", "Photo not found");
     const providerName = configuredProviderName(process.env);
+    const db = getDb();
     const result = await startRestoration({
-      db: getDb(),
+      db,
       store: selectImageStore(process.env),
       provider: selectProviderByName(providerName, process.env),
       providerName,
       owner,
       photoId: parsed.data.photoId,
       options: parsed.data.options,
+      checkLimit: () =>
+        consumeRateLimit(
+          db,
+          "restorations",
+          restorationLimitKey(owner, request.headers),
+          new Date(),
+        ),
     });
+    if (!result.ok && result.code === "rate_limited") {
+      return Response.json(
+        {
+          error: {
+            code: "rate_limited",
+            message: restorationLimitMessage(result.retryAfterSeconds),
+          },
+        },
+        {
+          status: 429,
+          headers: {
+            ...NO_STORE,
+            "Retry-After": String(result.retryAfterSeconds),
+          },
+        },
+      );
+    }
     if (!result.ok) return errorResponse(404, "not_found", "Photo not found");
     return restorationResponse(result.restoration, 201);
   } catch {
