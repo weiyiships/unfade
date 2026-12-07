@@ -28,3 +28,18 @@ export function transition(
     error: `Cannot move a restoration from ${from} to ${to}`,
   };
 }
+
+export function isTerminal(status: RestorationStatus): boolean {
+  return status === "succeeded" || status === "failed";
+}
+
+/**
+ * How long a job may run before a poll fails it (FR-2 "times out"). Long
+ * enough for a four-step Replicate chain with cold starts, and well inside
+ * the 1 hour before Replicate's output URLs expire.
+ */
+export const RESTORATION_TIMEOUT_MS = 10 * 60 * 1000;
+
+export function hasTimedOut(createdAt: Date, now: Date): boolean {
+  return now.getTime() - createdAt.getTime() > RESTORATION_TIMEOUT_MS;
+}
