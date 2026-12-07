@@ -26,6 +26,32 @@ describe("orderOptions", () => {
   it("returns only restore for a single option", () => {
     expect(orderOptions({ restore: true })).toEqual([{ kind: "restore" }]);
   });
+
+  describe("general restoration on by default (#30, FR-2)", () => {
+    it("includes restore when restore isn't given", () => {
+      expect(orderOptions({ faces: true })).toEqual([
+        { kind: "restore" },
+        { kind: "faces" },
+      ]);
+    });
+
+    it("returns only restore for empty options", () => {
+      expect(orderOptions({})).toEqual([{ kind: "restore" }]);
+    });
+
+    it("drops restore only when restore is explicitly false", () => {
+      expect(orderOptions({ restore: false, faces: true })).toEqual([
+        { kind: "faces" },
+      ]);
+    });
+
+    it("agrees with the schema default", () => {
+      const raw = { colorize: true, upscale: 2 } as const;
+      expect(orderOptions(raw)).toEqual(
+        orderOptions(restorationOptionsSchema.parse(raw)),
+      );
+    });
+  });
 });
 
 describe("restorationOptionsSchema", () => {
