@@ -118,4 +118,23 @@ describe.each([
     });
     expect(text).not.toContain("blob.example");
   });
+
+  it("logs the fault once as images.<kind>, naming nothing private (#45)", async () => {
+    const seeded = await seed();
+    vi.stubEnv("IMAGE_STORE", "");
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await get(handler, idOf(seeded), seeded.cookie);
+
+    expect(stderr).toHaveBeenCalledTimes(1);
+    const line = String(stderr.mock.calls[0][0]);
+    expect(JSON.parse(line)).toMatchObject({
+      level: "error",
+      event: `images.${kind}`,
+      errorName: "Error",
+    });
+    expect(line).not.toContain("blob.example");
+    expect(line).not.toContain("family.jpg");
+    stderr.mockRestore();
+  });
 });
