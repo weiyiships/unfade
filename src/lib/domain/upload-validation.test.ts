@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MAX_UPLOAD_BYTES, validateUpload } from "./upload-validation";
+import {
+  detectImageType,
+  IMAGE_SIGNATURE_BYTES,
+  MAX_UPLOAD_BYTES,
+  validateUpload,
+} from "./upload-validation";
 
 const MB = 1024 * 1024;
 
@@ -48,5 +53,48 @@ describe("validateUpload", () => {
       ok: false,
       code: "empty_file",
     });
+  });
+});
+
+describe("detectImageType", () => {
+  const bytes = (...values: number[]) => new Uint8Array(values);
+  const ascii = (text: string) => new TextEncoder().encode(text);
+  const concat = (...parts: Uint8Array[]) =>
+    new Uint8Array(parts.flatMap((part) => [...part]));
+
+  it("needs at most the first 12 bytes", () => {
+    expect(IMAGE_SIGNATURE_BYTES).toBe(12);
+  });
+
+  it.each([
+    ["JPEG", bytes(0xff, 0xd8, 0xff, 0xe0, 0, 0x10), "image/jpeg"],
+    ["JPEG (EXIF)", bytes(0xff, 0xd8, 0xff, 0xe1), "image/jpeg"],
+    [
+      "PNG",
+      bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d),
+      "image/png",
+    ],
+    [
+      "WebP",
+      concat(ascii("RIFF"), bytes(0x24, 0, 0, 0), ascii("WEBP")),
+      "image/webp",
+    ],
+  ])("recognizes a %s signature", (_label, head, type) => {
+    expect(detectImageType(head)).toBe(type);
+  });
+
+  it.each([
+    ["HTML", ascii("<!doctype html><script>")],
+    ["GIF", ascii("GIF89a\u0001\u0000")],
+    [
+      "a RIFF file that isn't WebP (WAV)",
+      concat(ascii("RIFF"), bytes(0, 0, 0, 0), ascii("WAVE")),
+    ],
+    ["a PNG signature cut short", bytes(0x89, 0x50, 0x4e, 0x47)],
+    ["a WebP header cut short", ascii("RIFF\u0000\u0000")],
+    ["JPEG's first two bytes only", bytes(0xff, 0xd8)],
+    ["nothing", bytes()],
+  ])("recognizes nothing in %s", (_label, head) => {
+    expect(detectImageType(head)).toBeNull();
   });
 });

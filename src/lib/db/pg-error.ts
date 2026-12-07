@@ -9,8 +9,8 @@ export const PG = {
 
 /** The Postgres error code on a thrown error (Drizzle wraps it in `cause`), or "unknown". */
 export function pgErrorCodeOf(error: unknown): string {
-  const cause = (error as { cause?: { code?: string } }).cause;
-  return cause?.code ?? (error as { code?: string }).code ?? "unknown";
+  const cause = (error as { cause?: { code?: string } } | null)?.cause;
+  return cause?.code ?? (error as { code?: string } | null)?.code ?? "unknown";
 }
 
 /** Resolves to the Postgres error code a failed query raised, or null if it succeeded. */
