@@ -28,11 +28,16 @@ export type SessionCookie = {
 // must not quietly treat every visitor as anonymous.
 const sessionSecret = () => parseSessionEnv(process.env).secret;
 
+/** The part of a cookie store we read: `request.cookies` or `await cookies()`. */
+export type CookieReader = {
+  get(name: string): { value: string } | undefined;
+};
+
 async function visitorIdFrom(
-  request: NextRequest,
+  cookies: CookieReader,
   secret: Uint8Array,
 ): Promise<string | null> {
-  const token = request.cookies.get(VISITOR_COOKIE)?.value;
+  const token = cookies.get(VISITOR_COOKIE)?.value;
   return token ? verifyVisitorToken(token, secret) : null;
 }
 
@@ -40,10 +45,15 @@ async function visitorIdFrom(
  * Who the request acts for, or null if nobody. Account users (#15) will be
  * resolved here from the login cookie before falling back to the visitor.
  */
-export async function getRequestOwner(
-  request: NextRequest,
+export function getRequestOwner(request: NextRequest): Promise<Owner | null> {
+  return getOwnerFromCookies(request.cookies);
+}
+
+/** The same lookup for Server Components, given `await cookies()`. */
+export async function getOwnerFromCookies(
+  cookies: CookieReader,
 ): Promise<Owner | null> {
-  const visitorId = await visitorIdFrom(request, sessionSecret());
+  const visitorId = await visitorIdFrom(cookies, sessionSecret());
   return visitorId ? { kind: "visitor", visitorId } : null;
 }
 
@@ -56,7 +66,8 @@ export async function ensureVisitorSession(
   request: NextRequest,
 ): Promise<{ owner: Owner; cookie: SessionCookie }> {
   const secret = sessionSecret();
-  const visitorId = (await visitorIdFrom(request, secret)) ?? randomUUID();
+  const visitorId =
+    (await visitorIdFrom(request.cookies, secret)) ?? randomUUID();
   return {
     owner: { kind: "visitor", visitorId },
     cookie: {
