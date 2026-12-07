@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { BlobImageStore } from "./blob-image-store";
 import { FakeImageStore } from "./fake-image-store";
 import type { ImageStore } from "./image-store";
 
@@ -23,5 +24,5 @@ export function selectImageStore(
     fake ??= new FakeImageStore();
     return fake;
   }
-  throw new Error("The Vercel Blob image store is not implemented yet (#8)");
+  return new BlobImageStore();
 }
