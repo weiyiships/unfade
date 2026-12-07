@@ -16,7 +16,7 @@ const visitor = (): Owner => ({ kind: "visitor", visitorId: randomUUID() });
 
 async function createPhoto(owner: Owner) {
   const originalUrl = `https://store.blob.example/originals/${randomUUID()}.jpg`;
-  store.put(originalUrl, jpeg, "image/jpeg");
+  store.seed(originalUrl, jpeg, "image/jpeg");
   const [photo] = await testDb()
     .insert(photos)
     .values({
@@ -38,7 +38,7 @@ async function createRestoration(
     status === "succeeded"
       ? `https://store.blob.example/results/${randomUUID()}.png`
       : null;
-  if (resultUrl) store.put(resultUrl, png, "image/png");
+  if (resultUrl) store.seed(resultUrl, png, "image/png");
   const [restoration] = await testDb()
     .insert(restorations)
     .values({
@@ -156,7 +156,7 @@ describe("serveImage", () => {
   it("sends a stored non-image type as an opaque download", async () => {
     const owner = visitor();
     const photo = await createPhoto(owner);
-    store.put(photo.originalUrl, jpeg, "text/html");
+    store.seed(photo.originalUrl, jpeg, "text/html");
 
     const response = await serve(owner, { kind: "photo", id: photo.id });
 

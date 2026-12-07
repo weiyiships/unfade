@@ -5,9 +5,9 @@ import { selectImageStore } from "./select-image-store";
 const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
 
 describe("FakeImageStore", () => {
-  it("reads back what was put, as a stream", async () => {
+  it("reads back a seeded image, as a stream", async () => {
     const store = new FakeImageStore();
-    store.put("https://blob.example/originals/a.jpg", bytes, "image/jpeg");
+    store.seed("https://blob.example/originals/a.jpg", bytes, "image/jpeg");
 
     const image = await store.read("https://blob.example/originals/a.jpg");
 
@@ -21,6 +21,35 @@ describe("FakeImageStore", () => {
     expect(
       await new FakeImageStore().read("https://blob.example/missing.jpg"),
     ).toBeNull();
+  });
+});
+
+describe("FakeImageStore writes (#11)", () => {
+  const stream = (data: Uint8Array) =>
+    new Blob([new Uint8Array(data)]).stream();
+
+  it("stores a streamed image under its key and returns a URL to read it", async () => {
+    const store = new FakeImageStore();
+
+    const url = await store.put("results/r1.png", stream(bytes), "image/png");
+    const image = await store.read(url);
+
+    expect(url).toContain("results/r1.png");
+    expect(image?.contentType).toBe("image/png");
+    expect(
+      new Uint8Array(await new Response(image?.body).arrayBuffer()),
+    ).toEqual(bytes);
+  });
+
+  it("gives the provider a URL that differs from the stored URL", async () => {
+    const store = new FakeImageStore();
+    const stored = "https://blob.example/originals/a.jpg";
+    store.seed(stored, bytes, "image/jpeg");
+
+    const url = await store.providerUrl(stored);
+
+    expect(url).not.toBe(stored);
+    expect(new URL(url).protocol).toBe("https:");
   });
 });
 
