@@ -7,13 +7,18 @@ export const PG = {
   invalidTextRepresentation: "22P02",
 } as const;
 
+/** The Postgres error code on a thrown query error (Drizzle wraps it in `cause`). */
+export function pgErrorCodeOf(error: unknown): string {
+  const cause = (error as { cause?: { code?: string } } | null)?.cause;
+  return cause?.code ?? (error as { code?: string } | null)?.code ?? "unknown";
+}
+
 /** Resolves to the Postgres error code a failed query raised, or null if it succeeded. */
 export async function pgErrorCode(query: PromiseLike<unknown>) {
   try {
     await query;
     return null;
   } catch (error) {
-    const cause = (error as { cause?: { code?: string } }).cause;
-    return cause?.code ?? (error as { code?: string }).code ?? "unknown";
+    return pgErrorCodeOf(error);
   }
 }
