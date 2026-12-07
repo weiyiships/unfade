@@ -17,7 +17,7 @@ async function createPhoto() {
     .insert(photos)
     .values({
       visitorSessionId: randomUUID(),
-      originalUrl: "https://blob.example/originals/portrait.png",
+      originalUrl: `https://blob.example/originals/${randomUUID()}.png`,
       fileName: "portrait.png",
       width: 800,
       height: 600,
