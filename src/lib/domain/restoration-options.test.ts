@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { restorationOptionsSchema } from "@/lib/validation/restoration-options";
 import { OPTION_DESCRIPTIONS, orderOptions } from "./restoration-options";
 
 describe("orderOptions", () => {
