@@ -1,4 +1,4 @@
-import type { ImageStore, StoredImage } from "./image-store";
+import type { ImageStore, StoredImage, StoredImageInfo } from "./image-store";
 
 const FAKE_ORIGIN = "https://fake-store.test/";
 
@@ -32,6 +32,17 @@ export class FakeImageStore implements ImageStore {
     const bytes = new Uint8Array(await new Response(body).arrayBuffer());
     this.seed(storedUrl, bytes, contentType);
     return storedUrl;
+  }
+
+  async stat(pathname: string): Promise<StoredImageInfo | null> {
+    const url = new URL(pathname, FAKE_ORIGIN).href;
+    const image = this.images.get(url);
+    if (!image) return null;
+    return {
+      url,
+      size: image.bytes.byteLength,
+      contentType: image.contentType,
+    };
   }
 
   async providerUrl(storedUrl: string): Promise<string> {
