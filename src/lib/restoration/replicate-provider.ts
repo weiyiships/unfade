@@ -1,5 +1,8 @@
 import "server-only";
 import { z } from "zod";
+import type { RestorationStep } from "@/lib/domain/restoration-options";
+import { ProviderError } from "./provider-error";
+import { REPLICATE_MODELS } from "./replicate-models";
 import type {
   ProviderStatus,
   RestorationJob,
@@ -27,7 +30,8 @@ const outputUrl = z.url({ protocol: /^https$/ });
 
 /** The fields we use from a Replicate prediction (GET/POST /v1/predictions). */
 export const predictionSchema = z.object({
-  id: z.string().min(1),
+  // Alphanumeric, so it can sit inside our provider job id.
+  id: z.string().regex(/^[A-Za-z0-9]+$/),
   status: z.enum(["starting", "processing", "succeeded", "failed", "canceled"]),
   output: z.union([outputUrl, z.array(outputUrl), z.null()]).default(null),
   error: z.unknown().optional(),
@@ -35,15 +39,166 @@ export const predictionSchema = z.object({
 
 export type Prediction = z.infer<typeof predictionSchema>;
 
-// Stub: implemented in the next commit (#10).
-export class ReplicateProvider implements RestorationProvider {
-  constructor(_options: { apiToken: string; fetch?: typeof fetch }) {}
+const API_URL = "https://api.replicate.com/v1/predictions";
+const GENERIC_FAILURE = "Restoration failed. Please try again.";
+const UNEXPECTED_RESPONSE =
+  "The restoration service sent an unexpected response.";
 
-  async start(_job: RestorationJob): Promise<string> {
-    throw new Error("not implemented");
+// Provider job id: `replicate:<predictionId>:<steps still to run>`, e.g.
+// `replicate:abc123:faces,upscale-4`. Stateless, so any request can poll it.
+const JOB_ID_PATTERN = /^replicate:([A-Za-z0-9]+):(.*)$/;
+
+function encodeStep(step: RestorationStep): string {
+  return step.kind === "upscale" ? `upscale-${step.factor}` : step.kind;
+}
+
+function decodeStep(token: string): RestorationStep | null {
+  switch (token) {
+    case "restore":
+    case "faces":
+    case "colorize":
+      return { kind: token };
+    case "upscale-2":
+      return { kind: "upscale", factor: 2 };
+    case "upscale-4":
+      return { kind: "upscale", factor: 4 };
+    default:
+      return null;
+  }
+}
+
+function encodeJobId(predictionId: string, remaining: RestorationStep[]) {
+  return `replicate:${predictionId}:${remaining.map(encodeStep).join(",")}`;
+}
+
+function decodeJobId(
+  providerJobId: string,
+): { predictionId: string; remaining: RestorationStep[] } | null {
+  const match = JOB_ID_PATTERN.exec(providerJobId);
+  if (!match) return null;
+  const [, predictionId, steps] = match;
+  const remaining: RestorationStep[] = [];
+  for (const token of steps === "" ? [] : steps.split(",")) {
+    const step = decodeStep(token);
+    if (!step) return null;
+    remaining.push(step);
+  }
+  return { predictionId, remaining };
+}
+
+function isRetryable(httpStatus: number): boolean {
+  return httpStatus === 429 || httpStatus >= 500;
+}
+
+/** The output image URL; a model may return several files, the last is the result. */
+function outputUrlOf(prediction: Prediction): string | null {
+  const { output } = prediction;
+  if (typeof output === "string") return output;
+  return output?.at(-1) ?? null;
+}
+
+export class ReplicateProvider implements RestorationProvider {
+  private readonly apiToken: string;
+  private readonly fetch: typeof fetch;
+
+  constructor(options: { apiToken: string; fetch?: typeof fetch }) {
+    this.apiToken = options.apiToken;
+    this.fetch = options.fetch ?? ((input, init) => fetch(input, init));
   }
 
-  async getStatus(_providerJobId: string): Promise<ProviderStatus> {
-    throw new Error("not implemented");
+  async start(job: RestorationJob): Promise<string> {
+    const [first, ...rest] = job.steps;
+    if (!first) {
+      throw new ProviderError("A restoration needs at least one step.", {
+        retryable: false,
+      });
+    }
+    const prediction = await this.createPrediction(first, job.imageUrl);
+    return encodeJobId(prediction.id, rest);
+  }
+
+  async getStatus(providerJobId: string): Promise<ProviderStatus> {
+    const job = decodeJobId(providerJobId);
+    if (!job) return { status: "failed", error: "Unknown job" };
+
+    const response = await this.request(`/${job.predictionId}`, {
+      method: "GET",
+    });
+    if (response.status === 404) {
+      return { status: "failed", error: GENERIC_FAILURE };
+    }
+    if (!response.ok) {
+      throw new ProviderError(
+        `Replicate status check failed with HTTP ${response.status}.`,
+        { retryable: isRetryable(response.status) },
+      );
+    }
+    const parsed = predictionSchema.safeParse(await readJson(response));
+    if (!parsed.success)
+      return { status: "failed", error: UNEXPECTED_RESPONSE };
+
+    const prediction = parsed.data;
+    switch (prediction.status) {
+      case "starting":
+      case "processing":
+        return { status: "processing" };
+      case "failed":
+      case "canceled":
+        return { status: "failed", error: GENERIC_FAILURE };
+      case "succeeded": {
+        const outputUrl = outputUrlOf(prediction);
+        if (!outputUrl) return { status: "failed", error: UNEXPECTED_RESPONSE };
+        return { status: "succeeded", outputUrl };
+      }
+    }
+  }
+
+  private async createPrediction(
+    step: RestorationStep,
+    imageUrl: string,
+  ): Promise<Prediction> {
+    const model = REPLICATE_MODELS[step.kind];
+    const response = await this.request("", {
+      method: "POST",
+      body: JSON.stringify({
+        version: model.version,
+        input: model.buildInput(imageUrl, step),
+      }),
+    });
+    if (!response.ok) {
+      throw new ProviderError(
+        `Replicate rejected the ${step.kind} step with HTTP ${response.status}.`,
+        { retryable: isRetryable(response.status) },
+      );
+    }
+    const parsed = predictionSchema.safeParse(await readJson(response));
+    if (!parsed.success) {
+      throw new ProviderError(UNEXPECTED_RESPONSE, { retryable: false });
+    }
+    return parsed.data;
+  }
+
+  private async request(path: string, init: RequestInit): Promise<Response> {
+    try {
+      return await this.fetch(`${API_URL}${path}`, {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${this.apiToken}`,
+          "Content-Type": "application/json",
+        },
+      });
+    } catch {
+      throw new ProviderError("Could not reach the restoration service.", {
+        retryable: true,
+      });
+    }
+  }
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
   }
 }
