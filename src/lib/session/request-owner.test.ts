@@ -3,11 +3,19 @@ import { decodeJwt } from "jose";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  clearedUserCookie,
   ensureVisitorSession,
   getOwnerFromCookies,
   getRequestOwner,
+  USER_COOKIE,
+  userSessionCookie,
   VISITOR_COOKIE,
 } from "./request-owner";
+import {
+  issueUserToken,
+  USER_SESSION_TTL_SECONDS,
+  verifyUserToken,
+} from "./user-token";
 import {
   issueVisitorToken,
   VISITOR_SESSION_TTL_SECONDS,
@@ -146,5 +154,109 @@ describe("getOwnerFromCookies (#11, Server Components)", () => {
   it("returns null without a cookie or with a tampered one", async () => {
     expect(await getOwnerFromCookies(jar())).toBeNull();
     expect(await getOwnerFromCookies(jar("not.a.jwt"))).toBeNull();
+  });
+});
+
+describe("logged-in users (#15)", () => {
+  function requestWithCookies(cookies: Record<string, string>) {
+    return new NextRequest("http://localhost/api/anything", {
+      headers: {
+        cookie: Object.entries(cookies)
+          .map(([name, value]) => `${name}=${value}`)
+          .join("; "),
+      },
+    });
+  }
+
+  it("resolves the user from a valid login cookie", async () => {
+    const userId = randomUUID();
+    const token = await issueUserToken(userId, secretBytes);
+
+    expect(
+      await getRequestOwner(requestWithCookies({ [USER_COOKIE]: token })),
+    ).toEqual({ kind: "user", userId });
+  });
+
+  it("prefers the user over a visitor cookie on the same request", async () => {
+    const userId = randomUUID();
+    const cookies = {
+      [USER_COOKIE]: await issueUserToken(userId, secretBytes),
+      [VISITOR_COOKIE]: await issueVisitorToken(randomUUID(), secretBytes),
+    };
+
+    expect(await getRequestOwner(requestWithCookies(cookies))).toEqual({
+      kind: "user",
+      userId,
+    });
+  });
+
+  it("falls back to the visitor when the login cookie is invalid", async () => {
+    const visitorId = randomUUID();
+    const cookies = {
+      [USER_COOKIE]: "garbage",
+      [VISITOR_COOKIE]: await issueVisitorToken(visitorId, secretBytes),
+    };
+
+    expect(await getRequestOwner(requestWithCookies(cookies))).toEqual({
+      kind: "visitor",
+      visitorId,
+    });
+  });
+
+  it("won't treat a visitor token in the login cookie as a user", async () => {
+    const visitorToken = await issueVisitorToken(randomUUID(), secretBytes);
+
+    expect(
+      await getRequestOwner(
+        requestWithCookies({ [USER_COOKIE]: visitorToken }),
+      ),
+    ).toBeNull();
+  });
+
+  it("resolves the user in Server Components too", async () => {
+    const userId = randomUUID();
+    const token = await issueUserToken(userId, secretBytes);
+
+    expect(
+      await getOwnerFromCookies({
+        get: (name) => (name === USER_COOKIE ? { value: token } : undefined),
+      }),
+    ).toEqual({ kind: "user", userId });
+  });
+
+  it("issues an httpOnly, same-site login cookie that lasts 7 days", async () => {
+    const userId = randomUUID();
+    const cookie = await userSessionCookie(userId);
+
+    expect(cookie).toMatchObject({
+      name: USER_COOKIE,
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: false,
+        path: "/",
+        maxAge: USER_SESSION_TTL_SECONDS,
+      },
+    });
+    expect(await verifyUserToken(cookie.value, secretBytes)).toBe(userId);
+  });
+
+  it("marks the login cookie secure in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await userSessionCookie(randomUUID())).options.secure).toBe(true);
+  });
+
+  it("clears the login cookie with the same name and path", () => {
+    expect(clearedUserCookie()).toEqual({
+      name: USER_COOKIE,
+      value: "",
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: false,
+        path: "/",
+        maxAge: 0,
+      },
+    });
   });
 });
