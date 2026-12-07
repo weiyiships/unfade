@@ -1,5 +1,10 @@
 import "server-only";
 import { z } from "zod";
+import type {
+  ProviderStatus,
+  RestorationJob,
+  RestorationProvider,
+} from "./types";
 
 const MISSING_TOKEN =
   "REPLICATE_API_TOKEN is not set. Run `vercel env pull` or copy .env.example to .env.local.";
@@ -29,3 +34,16 @@ export const predictionSchema = z.object({
 });
 
 export type Prediction = z.infer<typeof predictionSchema>;
+
+// Stub: implemented in the next commit (#10).
+export class ReplicateProvider implements RestorationProvider {
+  constructor(_options: { apiToken: string; fetch?: typeof fetch }) {}
+
+  async start(_job: RestorationJob): Promise<string> {
+    throw new Error("not implemented");
+  }
+
+  async getStatus(_providerJobId: string): Promise<ProviderStatus> {
+    throw new Error("not implemented");
+  }
+}

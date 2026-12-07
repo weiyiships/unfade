@@ -4,10 +4,66 @@ import failed from "./fixtures/replicate/failed.json";
 import processing from "./fixtures/replicate/processing.json";
 import starting from "./fixtures/replicate/starting.json";
 import succeededArray from "./fixtures/replicate/succeeded-array.json";
+import succeededNoOutput from "./fixtures/replicate/succeeded-no-output.json";
 import succeeded from "./fixtures/replicate/succeeded.json";
-import { parseReplicateEnv, predictionSchema } from "./replicate-provider";
+import { ProviderError } from "./provider-error";
+import { REPLICATE_MODELS } from "./replicate-models";
+import {
+  parseReplicateEnv,
+  predictionSchema,
+  ReplicateProvider,
+} from "./replicate-provider";
+import type { RestorationJob } from "./types";
 
 const TOKEN = "r8_test_token_not_real";
+const IMAGE = "https://blob.test/private/original.png?sig=secret";
+const API = "https://api.replicate.com/v1/predictions";
+const PREDICTION_ID = starting.id;
+
+const job: RestorationJob = {
+  restorationId: "r1",
+  imageUrl: IMAGE,
+  steps: [{ kind: "restore" }],
+};
+
+type Call = { url: string; init: RequestInit | undefined };
+
+/** A fetch that replays canned responses in order and records each request. */
+function fakeFetch(...responses: Array<Response | Error>) {
+  const calls: Call[] = [];
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), init });
+    const next = responses.shift();
+    if (next === undefined) throw new Error("Unexpected fetch");
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  return { fetch, calls };
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function provider(...responses: Array<Response | Error>) {
+  const { fetch, calls } = fakeFetch(...responses);
+  return {
+    replicate: new ReplicateProvider({ apiToken: TOKEN, fetch }),
+    calls,
+  };
+}
+
+async function caught(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected a rejection");
+}
 
 function without<T extends object>(value: T, key: keyof T) {
   return Object.fromEntries(Object.entries(value).filter(([k]) => k !== key));
@@ -73,4 +129,142 @@ describe("predictionSchema", () => {
       false,
     );
   });
+});
+
+describe("ReplicateProvider.start", () => {
+  it("creates a prediction for the first step and encodes its id", async () => {
+    const { replicate, calls } = provider(json(starting, 201));
+
+    expect(await replicate.start(job)).toBe(`replicate:${PREDICTION_ID}:`);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(API);
+    expect(calls[0].init?.method).toBe("POST");
+    expect(new Headers(calls[0].init?.headers).get("authorization")).toBe(
+      `Bearer ${TOKEN}`,
+    );
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      version: REPLICATE_MODELS.restore.version,
+      input: REPLICATE_MODELS.restore.buildInput(IMAGE, { kind: "restore" }),
+    });
+  });
+
+  it("rejects a job with no steps without calling Replicate", async () => {
+    const { replicate, calls } = provider();
+    const error = await caught(replicate.start({ ...job, steps: [] }));
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["HTTP 500", json({ detail: "boom" }, 500), true],
+    ["HTTP 503", json({ detail: "busy" }, 503), true],
+    ["HTTP 429", json({ detail: "slow down" }, 429), true],
+    ["a network error", new TypeError("fetch failed"), true],
+    ["HTTP 401", json({ detail: "bad token" }, 401), false],
+    ["HTTP 422", json({ detail: "bad input" }, 422), false],
+    ["a malformed body", json({ nope: true }, 201), false],
+  ])("throws a ProviderError on %s", async (_name, response, retryable) => {
+    const { replicate } = provider(response);
+    const error = await caught(replicate.start(job));
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error).toMatchObject({ retryable });
+  });
+
+  it("never puts the token or image URL in an error message", async () => {
+    const { replicate } = provider(json({ detail: `${TOKEN} ${IMAGE}` }, 422));
+    const error = await caught(replicate.start(job));
+    expect(String(error)).not.toContain(TOKEN);
+    expect(String(error)).not.toContain(IMAGE);
+  });
+});
+
+describe("ReplicateProvider.getStatus (single step)", () => {
+  const id = `replicate:${PREDICTION_ID}:`;
+
+  it("fetches the prediction with the token", async () => {
+    const { replicate, calls } = provider(json(processing));
+    await replicate.getStatus(id);
+    expect(calls[0].url).toBe(`${API}/${PREDICTION_ID}`);
+    expect(new Headers(calls[0].init?.headers).get("authorization")).toBe(
+      `Bearer ${TOKEN}`,
+    );
+  });
+
+  it.each([
+    ["starting", starting],
+    ["processing", processing],
+  ])("reports %s as processing", async (_name, fixture) => {
+    const { replicate } = provider(json(fixture));
+    expect(await replicate.getStatus(id)).toEqual({ status: "processing" });
+  });
+
+  it("reports succeeded with the output URL", async () => {
+    const { replicate } = provider(json(succeeded));
+    expect(await replicate.getStatus(id)).toEqual({
+      status: "succeeded",
+      outputUrl: succeeded.output,
+    });
+  });
+
+  it("uses the last URL when the output is an array", async () => {
+    const { replicate } = provider(json(succeededArray));
+    expect(await replicate.getStatus(id)).toEqual({
+      status: "succeeded",
+      outputUrl: succeededArray.output.at(-1),
+    });
+  });
+
+  it("reports failed when a succeeded prediction has no output", async () => {
+    const { replicate } = provider(json(succeededNoOutput));
+    expect(await replicate.getStatus(id)).toMatchObject({ status: "failed" });
+  });
+
+  it.each([
+    ["failed", failed],
+    ["canceled", canceled],
+  ])(
+    "reports %s as failed without Replicate's error text",
+    async (_n, fixture) => {
+      const { replicate } = provider(json(fixture));
+      const status = await replicate.getStatus(id);
+      expect(status).toMatchObject({ status: "failed" });
+      expect(JSON.stringify(status)).not.toContain("CUDA");
+    },
+  );
+
+  it("reports failed for a prediction Replicate doesn't know (404)", async () => {
+    const { replicate } = provider(json({ detail: "Not found" }, 404));
+    expect(await replicate.getStatus(id)).toMatchObject({ status: "failed" });
+  });
+
+  it("reports failed for a malformed prediction", async () => {
+    const { replicate } = provider(json({ status: "succeeded" }));
+    expect(await replicate.getStatus(id)).toMatchObject({ status: "failed" });
+  });
+
+  it.each([
+    ["HTTP 500", json({}, 500)],
+    ["HTTP 429", json({}, 429)],
+    ["a network error", new TypeError("fetch failed")],
+  ])(
+    "throws a retryable error on %s instead of failing the job",
+    async (_name, response) => {
+      const { replicate } = provider(response);
+      const error = await caught(replicate.getStatus(id));
+      expect(error).toBeInstanceOf(ProviderError);
+      expect(error).toMatchObject({ retryable: true });
+    },
+  );
+
+  it.each(["nope", "fake-r1.0.0.ok", "replicate:", "replicate:abc:sharpen"])(
+    "reports an unknown job for %j without calling Replicate",
+    async (badId) => {
+      const { replicate, calls } = provider();
+      expect(await replicate.getStatus(badId)).toEqual({
+        status: "failed",
+        error: "Unknown job",
+      });
+      expect(calls).toHaveLength(0);
+    },
+  );
 });
