@@ -1,15 +1,10 @@
-import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import {
   type RestorationOptions,
   type RestorationOptionsInput,
   restorationOptionsSchema,
 } from "@/lib/validation/restoration-options";
 import * as schema from "./schema";
-
-/** Any Drizzle Postgres database with our schema: Neon in the app, PGlite in tests. */
-export type DbClient = PgDatabase<PgQueryResultHKT, typeof schema>;
-
-export type Restoration = typeof schema.restorations.$inferSelect;
+import type { DbClient, Restoration } from "./types";
 
 /** A row's options_json failed validation; never pass it on to a provider. */
 export class InvalidStoredOptionsError extends Error {
