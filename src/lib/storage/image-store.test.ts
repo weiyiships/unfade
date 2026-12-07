@@ -53,6 +53,30 @@ describe("FakeImageStore writes (#11)", () => {
   });
 });
 
+describe("FakeImageStore stat (#8)", () => {
+  const stream = (data: Uint8Array) =>
+    new Blob([new Uint8Array(data)]).stream();
+
+  it("describes an uploaded image by its pathname without reading it", async () => {
+    const store = new FakeImageStore();
+    const url = await store.put(
+      "originals/u1.jpg",
+      stream(bytes),
+      "image/jpeg",
+    );
+
+    expect(await store.stat("originals/u1.jpg")).toEqual({
+      url,
+      size: bytes.byteLength,
+      contentType: "image/jpeg",
+    });
+  });
+
+  it("returns null for a pathname nothing was uploaded to", async () => {
+    expect(await new FakeImageStore().stat("originals/never.jpg")).toBeNull();
+  });
+});
+
 describe("selectImageStore", () => {
   it("returns one shared fake store for IMAGE_STORE=fake", () => {
     const a = selectImageStore({ IMAGE_STORE: "fake" });
