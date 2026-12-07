@@ -237,6 +237,15 @@ describe("RestorePanel", () => {
       "Choose at least one option",
     ],
     [
+      "the rate limit",
+      error(
+        429,
+        "rate_limited",
+        "You've reached the limit of 10 restorations an hour. Try again in 12 minutes.",
+      ),
+      "You've reached the limit of 10 restorations an hour. Try again in 12 minutes.",
+    ],
+    [
       "a server error",
       error(500, "internal_error", "Something went wrong"),
       "We couldn't start the restoration. Please try again.",
