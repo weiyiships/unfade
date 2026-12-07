@@ -26,16 +26,14 @@ async function createUser(email: string) {
 
 describe("photos table", () => {
   it("stores a visitor photo owned by a visitor session, not a user", async () => {
-    const [photo] = await testDb()
-      .insert(photos)
-      .values(newPhoto())
-      .returning();
+    const values = newPhoto();
+    const [photo] = await testDb().insert(photos).values(values).returning();
 
     expect(photo.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(photo.userId).toBeNull();
     expect(photo.visitorSessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(photo.createdAt).toBeInstanceOf(Date);
-    expect(photo).toMatchObject(newPhoto());
+    expect(photo).toMatchObject(values);
   });
 
   it("links a photo to its owner", async () => {

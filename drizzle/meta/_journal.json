@@ -29,6 +29,27 @@
       "when": 1796250018137,
       "tag": "0003_fk_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796671186453,
+      "tag": "0004_visitor_session_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796671193959,
+      "tag": "0005_backfill_visitor_session_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796671194326,
+      "tag": "0006_photos_exactly_one_owner",
+      "breakpoints": true
     }
   ]
 }
