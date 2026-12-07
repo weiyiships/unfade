@@ -209,12 +209,8 @@ describe("JSON only, against login CSRF", () => {
 
 describe("POST /api/auth/logout", () => {
   it("clears the session cookie and leaves the visitor cookie alone", async () => {
-    const response = await logout(
-      new NextRequest("http://localhost/api/auth/logout", {
-        method: "POST",
-        headers: { cookie: `${USER_COOKIE}=x; ${VISITOR_COOKIE}=y` },
-      }),
-    );
+    // The handler reads no cookies: it only sends the expired login cookie.
+    const response = logout();
 
     expect(response.status).toBe(204);
     const cookie = setCookie(response, USER_COOKIE) ?? "";
