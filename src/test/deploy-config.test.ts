@@ -57,6 +57,9 @@ describe(".env.example", () => {
     "DATABASE_URL",
     "RESTORATION_PROVIDER",
     "REPLICATE_API_TOKEN",
+    "SESSION_SECRET",
+    "IMAGE_STORE",
+    "BLOB_READ_WRITE_TOKEN",
   ];
   const example = readFileSync(join(ROOT, ".env.example"), "utf8");
 
