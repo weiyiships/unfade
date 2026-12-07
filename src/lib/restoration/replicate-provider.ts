@@ -26,7 +26,12 @@ export function parseReplicateEnv(env: Record<string, string | undefined>): {
   return { apiToken: parsed.data.REPLICATE_API_TOKEN };
 }
 
-const outputUrl = z.url({ protocol: /^https$/ });
+// Output files live on replicate.delivery or a subdomain. Anything else is
+// rejected, so a bad response can't make us fetch (or send a token to) another host.
+const outputUrl = z.url({
+  protocol: /^https$/,
+  hostname: /^(.+\.)?replicate\.delivery$/,
+});
 
 /** The fields we use from a Replicate prediction (GET/POST /v1/predictions). */
 export const predictionSchema = z.object({
@@ -40,6 +45,7 @@ export const predictionSchema = z.object({
 export type Prediction = z.infer<typeof predictionSchema>;
 
 const API_URL = "https://api.replicate.com/v1/predictions";
+const REQUEST_TIMEOUT_MS = 10_000;
 const GENERIC_FAILURE = "Restoration failed. Please try again.";
 const UNEXPECTED_RESPONSE =
   "The restoration service sent an unexpected response.";
@@ -191,6 +197,9 @@ export class ReplicateProvider implements RestorationProvider {
     try {
       return await this.fetch(`${API_URL}${path}`, {
         ...init,
+        // A hung connection must not hold the poll open (decision 4); the
+        // abort lands in the catch below as a retryable error.
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         headers: {
           Authorization: `Bearer ${this.apiToken}`,
           "Content-Type": "application/json",
