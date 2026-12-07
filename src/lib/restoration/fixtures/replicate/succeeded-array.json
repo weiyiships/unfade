@@ -1,0 +1,27 @@
+{
+  "id": "gm3qorzdhgbfurvjtvhg6dckhu",
+  "model": "microsoft/bringing-old-photos-back-to-life",
+  "version": "c75db81db6cbd809d93cc3b7e7a088a351a3349c9fa02b6d393e35e0d51ba799",
+  "input": {
+    "image": "https://example.test/original.png"
+  },
+  "logs": "",
+  "error": null,
+  "created_at": "2026-12-07T12:00:00.000Z",
+  "started_at": "2026-12-07T12:00:01.000Z",
+  "completed_at": "2026-12-07T12:00:40.000Z",
+  "urls": {
+    "get": "https://api.replicate.com/v1/predictions/gm3qorzdhgbfurvjtvhg6dckhu",
+    "cancel": "https://api.replicate.com/v1/predictions/gm3qorzdhgbfurvjtvhg6dckhu/cancel",
+    "web": "https://replicate.com/p/gm3qorzdhgbfurvjtvhg6dckhu"
+  },
+  "status": "succeeded",
+  "output": [
+    "https://replicate.delivery/pbxt/abc123/mask.png",
+    "https://replicate.delivery/pbxt/abc123/out.png"
+  ],
+  "metrics": {
+    "predict_time": 39.1,
+    "total_time": 40.0
+  }
+}
