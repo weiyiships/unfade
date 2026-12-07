@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BlobImageStore } from "./blob-image-store";
 import { FakeImageStore } from "./fake-image-store";
 import { selectImageStore } from "./select-image-store";
 
@@ -85,9 +86,11 @@ describe("selectImageStore", () => {
     expect(selectImageStore({ IMAGE_STORE: "fake" })).toBe(a);
   });
 
-  it("points at #8 while the Vercel Blob store isn't built", () => {
-    expect(() => selectImageStore({})).toThrow(/#8/);
-    expect(() => selectImageStore({ IMAGE_STORE: "blob" })).toThrow(/#8/);
+  it("uses the private Vercel Blob store by default and for IMAGE_STORE=blob (#8)", () => {
+    expect(selectImageStore({})).toBeInstanceOf(BlobImageStore);
+    expect(selectImageStore({ IMAGE_STORE: "blob" })).toBeInstanceOf(
+      BlobImageStore,
+    );
   });
 
   it("rejects an unknown store name", () => {
