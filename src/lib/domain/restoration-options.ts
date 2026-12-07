@@ -1,27 +1,20 @@
-import { z } from "zod";
+import type { RestorationOptions } from "@/lib/validation/restoration-options";
 
-export const restorationOptionsSchema = z
-  .object({
-    restore: z.boolean().default(true),
-    faces: z.boolean().default(false),
-    colorize: z.boolean().default(false),
-    upscale: z.union([z.literal(2), z.literal(4)]).optional(),
-  })
-  .strict()
-  .refine(
-    (o) => o.restore || o.faces || o.colorize || o.upscale !== undefined,
-    {
-      message: "Choose at least one option",
-    },
-  );
-
-export type RestorationOptions = z.infer<typeof restorationOptionsSchema>;
+export type { RestorationOptions };
 
 export type RestorationStep =
   | { kind: "restore" }
   | { kind: "faces" }
   | { kind: "colorize" }
   | { kind: "upscale"; factor: 2 | 4 };
+
+/** Short names shown next to each option (picker, history). */
+export const OPTION_LABELS: Record<StepKind, string> = {
+  restore: "General restoration",
+  faces: "Face enhancement",
+  colorize: "Colorization",
+  upscale: "Upscaling",
+};
 
 export const OPTION_DESCRIPTIONS: Record<StepKind, string> = {
   restore: "Repairs scratches, tears, dust, and fading.",
