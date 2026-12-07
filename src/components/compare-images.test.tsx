@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { CompareImages } from "./compare-images";
 
@@ -84,5 +85,110 @@ describe("CompareImages slider", () => {
     // Vertical swipes on the slider itself still scroll the page.
     expect(slider()).toHaveClass("touch-pan-y");
     expect(slider()).toHaveClass("min-h-11");
+  });
+});
+
+describe("CompareImages side-by-side view", () => {
+  const viewButton = (name: string) =>
+    within(screen.getByRole("group", { name: "Comparison view" })).getByRole(
+      "button",
+      { name },
+    );
+
+  it("starts in slider view and switches to before and after columns", async () => {
+    const user = userEvent.setup();
+    setup();
+
+    expect(viewButton("Slider")).toHaveAttribute("aria-pressed", "true");
+    expect(viewButton("Side by side")).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(viewButton("Side by side"));
+
+    expect(viewButton("Side by side")).toHaveAttribute("aria-pressed", "true");
+    expect(viewButton("Slider")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    const before = screen.getByRole("figure", { name: "Before" });
+    const after = screen.getByRole("figure", { name: "After" });
+    expect(within(before).getByRole("img")).toHaveAttribute("src", ORIGINAL);
+    expect(within(after).getByRole("img")).toHaveAttribute("src", RESTORED);
+    // Side by side, the restored photo is shown whole, not clipped.
+    expect(within(after).getByRole("img").style.clipPath).toBe("");
+  });
+
+  it("keeps the divider where it was after switching views and back", async () => {
+    const user = userEvent.setup();
+    setup();
+    moveTo(30);
+
+    await user.click(viewButton("Side by side"));
+    await user.click(viewButton("Slider"));
+
+    expect(slider()).toHaveValue("30");
+    expect(restored().style.clipPath).toBe("inset(0 0 0 30%)");
+  });
+});
+
+describe("CompareImages zoom", () => {
+  const zoomIn = () => screen.getByRole("button", { name: "Zoom in" });
+  const zoomOut = () => screen.getByRole("button", { name: "Zoom out" });
+  const level = () => screen.getByTestId("zoom-level");
+  const layers = () => screen.getAllByTestId("zoom-layer");
+
+  it("steps through 1×, 2×, and 4×, and disables each button at its end", async () => {
+    const user = userEvent.setup();
+    setup();
+
+    expect(level()).toHaveTextContent("1×");
+    expect(zoomOut()).toBeDisabled();
+    expect(zoomIn()).toBeEnabled();
+
+    await user.click(zoomIn());
+    expect(level()).toHaveTextContent("2×");
+    expect(zoomOut()).toBeEnabled();
+
+    await user.click(zoomIn());
+    expect(level()).toHaveTextContent("4×");
+    expect(zoomIn()).toBeDisabled();
+
+    await user.click(zoomOut());
+    expect(level()).toHaveTextContent("2×");
+  });
+
+  it("enlarges both photos together in slider view", async () => {
+    const user = userEvent.setup();
+    setup();
+
+    await user.click(zoomIn());
+
+    expect(layers()).toHaveLength(1);
+    expect(layers()[0].style.width).toBe("200%");
+    expect(layers()[0]).toContainElement(original());
+    expect(layers()[0]).toContainElement(restored());
+  });
+
+  it("enlarges both columns in side-by-side view and keeps the zoom across views", async () => {
+    const user = userEvent.setup();
+    setup();
+    await user.click(zoomIn());
+    await user.click(zoomIn());
+
+    await user.click(screen.getByRole("button", { name: "Side by side" }));
+
+    expect(level()).toHaveTextContent("4×");
+    expect(layers()).toHaveLength(2);
+    for (const layer of layers()) expect(layer.style.width).toBe("400%");
+  });
+
+  it("makes a zoomed photo frame focusable so the keyboard can pan it", async () => {
+    const user = userEvent.setup();
+    setup();
+    const frame = () =>
+      screen.getByRole("region", { name: "Before and after" });
+
+    expect(frame()).not.toHaveAttribute("tabindex");
+    await user.click(zoomIn());
+
+    expect(frame()).toHaveAttribute("tabindex", "0");
+    expect(frame()).toHaveClass("overflow-auto");
   });
 });
