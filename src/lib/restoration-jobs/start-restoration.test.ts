@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { restorations } from "@/lib/db/schema";
 import { setupTestDb } from "@/lib/db/test-db";
 import { ProviderError } from "@/lib/restoration/provider-error";
@@ -8,6 +8,8 @@ import { createOwnedPhoto, stubProvider, visitor } from "./test-helpers";
 import { USER_MESSAGES } from "./user-messages";
 
 const testDb = setupTestDb();
+
+const allow = vi.fn(async () => ({ ok: true as const }));
 
 async function storedRow(id: string) {
   const [row] = await testDb()
@@ -30,6 +32,7 @@ describe("startRestoration", () => {
       providerName: "replicate",
       owner,
       photoId: photo.id,
+      checkLimit: allow,
       options: { upscale: 2, faces: true },
     });
 
@@ -71,6 +74,7 @@ describe("startRestoration", () => {
       providerName: "fake",
       owner,
       photoId: photo.id,
+      checkLimit: allow,
       options: {},
     });
 
@@ -90,6 +94,7 @@ describe("startRestoration", () => {
       providerName: "fake",
       owner: visitor(),
       photoId: photo.id,
+      checkLimit: allow,
       options: {},
     });
 
@@ -125,6 +130,7 @@ describe("startRestoration", () => {
         providerName: "fake",
         owner,
         photoId: photo.id,
+        checkLimit: allow,
         options: {},
       });
 
@@ -147,4 +153,54 @@ describe("startRestoration", () => {
       expect(row.completedAt).toBeInstanceOf(Date);
     },
   );
+
+  describe("rate limit (#19)", () => {
+    it("refuses without creating a row or calling the provider", async () => {
+      const owner = visitor();
+      const { photo, store } = await createOwnedPhoto(testDb(), owner);
+      const provider = stubProvider();
+
+      const result = await startRestoration({
+        db: testDb(),
+        store,
+        provider,
+        providerName: "fake",
+        owner,
+        photoId: photo.id,
+        options: {},
+        checkLimit: async () => ({ ok: false, retryAfterSeconds: 120 }),
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        code: "rate_limited",
+        retryAfterSeconds: 120,
+      });
+      expect(provider.start).not.toHaveBeenCalled();
+      expect(
+        await testDb()
+          .select()
+          .from(restorations)
+          .where(eq(restorations.photoId, photo.id)),
+      ).toEqual([]);
+    });
+
+    it("doesn't use up the limit for a photo the caller doesn't own", async () => {
+      const { photo, store } = await createOwnedPhoto(testDb(), visitor());
+      const checkLimit = vi.fn(async () => ({ ok: true as const }));
+
+      await startRestoration({
+        db: testDb(),
+        store,
+        provider: stubProvider(),
+        providerName: "fake",
+        owner: visitor(),
+        photoId: photo.id,
+        options: {},
+        checkLimit,
+      });
+
+      expect(checkLimit).not.toHaveBeenCalled();
+    });
+  });
 });

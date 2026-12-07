@@ -9,6 +9,7 @@ import { ownerColumns } from "@/lib/db/ownership";
 import { photos, restorations } from "@/lib/db/schema";
 import { setupTestDb } from "@/lib/db/test-db";
 import { NO_OPTIONS_MESSAGE } from "@/lib/validation/restoration-options";
+import { restorationLimitMessage } from "@/lib/domain/rate-limits";
 import {
   ensureVisitorSession,
   VISITOR_COOKIE,
@@ -61,11 +62,19 @@ function cookieHeader(cookie?: string): Record<string, string> {
   return cookie ? { cookie: `${VISITOR_COOKIE}=${cookie}` } : {};
 }
 
-function post(body: unknown, cookie?: string) {
+function post(
+  body: unknown,
+  cookie?: string,
+  extraHeaders: Record<string, string> = {},
+) {
   return POST(
     new NextRequest("http://localhost/api/restorations", {
       method: "POST",
-      headers: { "content-type": "application/json", ...cookieHeader(cookie) },
+      headers: {
+        "content-type": "application/json",
+        ...cookieHeader(cookie),
+        ...extraHeaders,
+      },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );
@@ -247,5 +256,107 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
         .from(restorations)
         .where(eq(restorations.photoId, photo.id)),
     ).toEqual([]);
+  });
+
+  describe("rate limit (#19, FR-2)", () => {
+    let ipCounter = 0;
+    const newIp = () => ({
+      "x-vercel-forwarded-for": `203.0.113.${++ipCounter}`,
+    });
+
+    it("allows 10 restorations an hour, then answers 429 without creating a row", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-07T12:00:00.000Z"));
+      const ip = newIp();
+      const { cookie, photo } = await visitorWithPhoto();
+      for (let i = 0; i < 10; i++) {
+        vi.setSystemTime(new Date(Date.UTC(2026, 11, 7, 12, i * 3)));
+        const ok = await post({ photoId: photo.id, options: {} }, cookie, ip);
+        expect(ok.status).toBe(201);
+      }
+
+      vi.setSystemTime(new Date("2026-12-07T12:40:00.000Z"));
+      const limited = await post(
+        { photoId: photo.id, options: {} },
+        cookie,
+        ip,
+      );
+
+      expect(limited.status).toBe(429);
+      expect(limited.headers.get("retry-after")).toBe(String(20 * 60));
+      expect(limited.headers.get("cache-control")).toBe("no-store");
+      expect(await json(limited)).toEqual({
+        error: {
+          code: "rate_limited",
+          message: restorationLimitMessage(20 * 60),
+        },
+      });
+      expect(
+        await testDb()
+          .select()
+          .from(restorations)
+          .where(eq(restorations.photoId, photo.id)),
+      ).toHaveLength(10);
+    });
+
+    it("doesn't count invalid requests or other people's photos", async () => {
+      const ip = newIp();
+      const mine = await visitorWithPhoto();
+      const other = await visitorWithPhoto();
+      for (let i = 0; i < 5; i++) {
+        await post(
+          { photoId: mine.photo.id, options: { sharpen: true } },
+          mine.cookie,
+          ip,
+        );
+        await post({ photoId: other.photo.id, options: {} }, mine.cookie, ip);
+      }
+
+      for (let i = 0; i < 10; i++) {
+        const ok = await post(
+          { photoId: mine.photo.id, options: {} },
+          mine.cookie,
+          ip,
+        );
+        expect(ok.status).toBe(201);
+      }
+    });
+
+    it("shares the limit between visitors on one IP, so a new cookie doesn't reset it", async () => {
+      const ip = newIp();
+      const first = await visitorWithPhoto();
+      const second = await visitorWithPhoto();
+      for (let i = 0; i < 10; i++) {
+        await post({ photoId: first.photo.id, options: {} }, first.cookie, ip);
+      }
+
+      const limited = await post(
+        { photoId: second.photo.id, options: {} },
+        second.cookie,
+        ip,
+      );
+      expect(limited.status).toBe(429);
+
+      const elsewhere = await post(
+        { photoId: second.photo.id, options: {} },
+        second.cookie,
+        newIp(),
+      );
+      expect(elsewhere.status).toBe(201);
+    });
+
+    it("ignores a spoofed x-forwarded-for", async () => {
+      const ip = newIp();
+      const { cookie, photo } = await visitorWithPhoto();
+      for (let i = 0; i < 10; i++) {
+        await post({ photoId: photo.id, options: {} }, cookie, ip);
+      }
+
+      const spoofed = await post({ photoId: photo.id, options: {} }, cookie, {
+        ...ip,
+        "x-forwarded-for": "198.51.100.77",
+      });
+      expect(spoofed.status).toBe(429);
+    });
   });
 });
