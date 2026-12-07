@@ -421,3 +421,87 @@ describe("ReplicateProvider chained steps", () => {
     },
   );
 });
+
+describe("ReplicateProvider.fetchOutput (#11)", () => {
+  const OUTPUT = "https://replicate.delivery/xezq/abc/output.png";
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+  function image(contentType: string, status = 200) {
+    return new Response(png, {
+      status,
+      headers: { "content-type": contentType },
+    });
+  }
+
+  async function bytes(body: ReadableStream<Uint8Array>) {
+    return new Uint8Array(await new Response(body).arrayBuffer());
+  }
+
+  it("downloads the output with the API token", async () => {
+    const { replicate, calls } = provider(image("image/png"));
+
+    const output = await replicate.fetchOutput(OUTPUT);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(OUTPUT);
+    expect(new Headers(calls[0].init?.headers).get("authorization")).toBe(
+      `Bearer ${TOKEN}`,
+    );
+    expect(output.contentType).toBe("image/png");
+    expect(await bytes(output.body)).toEqual(png);
+  });
+
+  it("drops content-type parameters", async () => {
+    const { replicate } = provider(image("image/webp; charset=binary"));
+    expect((await replicate.fetchOutput(OUTPUT)).contentType).toBe(
+      "image/webp",
+    );
+  });
+
+  it.each([
+    "https://evil.example/output.png",
+    "http://replicate.delivery/output.png",
+    "https://replicate.delivery.evil.example/output.png",
+    "not a url",
+  ])("refuses %s without sending the token", async (url) => {
+    const { replicate, calls } = provider();
+
+    const error = await caught(replicate.fetchOutput(url));
+
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error).toMatchObject({ retryable: false });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a response that isn't a JPEG, PNG, or WebP image", async () => {
+    const { replicate } = provider(image("text/html"));
+    expect(await caught(replicate.fetchOutput(OUTPUT))).toMatchObject({
+      retryable: false,
+    });
+  });
+
+  it.each([
+    [500, true],
+    [429, true],
+    [404, false],
+    [410, false],
+  ])("treats HTTP %i as retryable: %s", async (status, retryable) => {
+    const { replicate } = provider(image("image/png", status));
+    const error = await caught(replicate.fetchOutput(OUTPUT));
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error).toMatchObject({ retryable });
+  });
+
+  it("treats a network error as retryable", async () => {
+    const { replicate } = provider(new TypeError("fetch failed"));
+    expect(await caught(replicate.fetchOutput(OUTPUT))).toMatchObject({
+      retryable: true,
+    });
+  });
+
+  it("never puts the output URL in an error message", async () => {
+    const { replicate } = provider(image("image/png", 500));
+    const error = await caught(replicate.fetchOutput(OUTPUT));
+    expect(String(error)).not.toContain("replicate.delivery");
+  });
+});

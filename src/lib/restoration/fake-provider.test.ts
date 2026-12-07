@@ -82,3 +82,21 @@ describe("FakeProvider", () => {
     });
   });
 });
+
+describe("FakeProvider.fetchOutput (#11)", () => {
+  it("returns a PNG for its own output URL", async () => {
+    const output = await new FakeProvider().fetchOutput(
+      "https://fake.provider.test/fake-r1.png",
+    );
+    const bytes = new Uint8Array(await new Response(output.body).arrayBuffer());
+
+    expect(output.contentType).toBe("image/png");
+    expect([...bytes.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  it("refuses any other URL as a non-retryable error", async () => {
+    await expect(
+      new FakeProvider().fetchOutput("https://evil.example/x.png"),
+    ).rejects.toMatchObject({ retryable: false });
+  });
+});

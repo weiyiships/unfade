@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { FakeProvider } from "./fake-provider";
 import { ReplicateProvider } from "./replicate-provider";
-import { selectProvider } from "./select-provider";
+import {
+  configuredProviderName,
+  selectProvider,
+  selectProviderByName,
+} from "./select-provider";
 
 describe("selectProvider", () => {
   it("returns FakeProvider when RESTORATION_PROVIDER=fake", () => {
@@ -46,6 +50,27 @@ describe("selectProvider", () => {
   it("rejects gemini until its adapter exists", () => {
     expect(() => selectProvider({ RESTORATION_PROVIDER: "gemini" })).toThrow(
       /not implemented/,
+    );
+  });
+});
+
+describe("configuredProviderName and selectProviderByName (#11)", () => {
+  it("reads the name from RESTORATION_PROVIDER, defaulting to replicate", () => {
+    expect(configuredProviderName({ RESTORATION_PROVIDER: "fake" })).toBe(
+      "fake",
+    );
+    expect(configuredProviderName({})).toBe("replicate");
+  });
+
+  it("picks the adapter a job was started with, whatever the env says", () => {
+    expect(
+      selectProviderByName("fake", { RESTORATION_PROVIDER: "replicate" }),
+    ).toBeInstanceOf(FakeProvider);
+  });
+
+  it("still needs the token to poll a Replicate job", () => {
+    expect(() => selectProviderByName("replicate", {})).toThrow(
+      /REPLICATE_API_TOKEN is not set/,
     );
   });
 });
