@@ -11,4 +11,18 @@ export type StoredImage = {
 export interface ImageStore {
   /** The image at `storedUrl`, or null if it no longer exists. */
   read(storedUrl: string): Promise<StoredImage | null>;
+  /**
+   * Stores an image under `key` (for example `results/<restorationId>.png`)
+   * and returns its stored URL. Keys never contain file names.
+   */
+  put(
+    key: string,
+    body: ReadableStream<Uint8Array>,
+    contentType: string,
+  ): Promise<string>;
+  /**
+   * A short-lived URL the restoration provider can fetch for a private image.
+   * Server-to-provider only: never send it to the client or log it.
+   */
+  providerUrl(storedUrl: string): Promise<string>;
 }

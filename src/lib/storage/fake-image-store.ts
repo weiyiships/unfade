@@ -1,5 +1,7 @@
 import type { ImageStore, StoredImage } from "./image-store";
 
+const FAKE_ORIGIN = "https://fake-store.test/";
+
 /** In-memory store for tests and e2e runs (IMAGE_STORE=fake). */
 export class FakeImageStore implements ImageStore {
   private readonly images = new Map<
@@ -7,7 +9,8 @@ export class FakeImageStore implements ImageStore {
     { bytes: Uint8Array; contentType: string }
   >();
 
-  put(storedUrl: string, bytes: Uint8Array, contentType: string): void {
+  /** Test setup: puts bytes at an exact stored URL. */
+  seed(storedUrl: string, bytes: Uint8Array, contentType: string): void {
     this.images.set(storedUrl, { bytes, contentType });
   }
 
@@ -18,5 +21,22 @@ export class FakeImageStore implements ImageStore {
       body: new Blob([new Uint8Array(image.bytes)]).stream(),
       contentType: image.contentType,
     };
+  }
+
+  async put(
+    key: string,
+    body: ReadableStream<Uint8Array>,
+    contentType: string,
+  ): Promise<string> {
+    const storedUrl = new URL(key, FAKE_ORIGIN).href;
+    const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+    this.seed(storedUrl, bytes, contentType);
+    return storedUrl;
+  }
+
+  async providerUrl(storedUrl: string): Promise<string> {
+    const url = new URL(storedUrl);
+    url.searchParams.set("fake-provider-access", "1");
+    return url.href;
   }
 }

@@ -39,8 +39,8 @@ async function seed() {
   const { owner, cookie } = await newVisitor();
   const originalUrl = `https://store.blob.example/originals/${randomUUID()}.jpg`;
   const resultUrl = `https://store.blob.example/results/${randomUUID()}.jpg`;
-  fakeStore().put(originalUrl, jpeg, "image/jpeg");
-  fakeStore().put(resultUrl, jpeg, "image/jpeg");
+  fakeStore().seed(originalUrl, jpeg, "image/jpeg");
+  fakeStore().seed(resultUrl, jpeg, "image/jpeg");
   const [photo] = await testDb()
     .insert(photos)
     .values({
