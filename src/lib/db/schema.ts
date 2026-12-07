@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { RestorationOptions } from "@/lib/domain/restoration-options";
 import { RESTORATION_STATUSES } from "@/lib/domain/restoration-status";
+import { PROVIDER_NAMES } from "@/lib/restoration/provider-names";
 import {
   check,
   index,
@@ -71,6 +72,11 @@ export const restorationStatus = pgEnum(
   RESTORATION_STATUSES,
 );
 
+export const restorationProvider = pgEnum(
+  "restoration_provider",
+  PROVIDER_NAMES,
+);
+
 export const restorations = pgTable(
   "restorations",
   {
@@ -84,6 +90,14 @@ export const restorations = pgTable(
     error: text("error"),
     createdAt: createdAt(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    // Set when the provider job starts (#11). Chained providers replace the
+    // id as each step starts. `provider` keeps old jobs on their own adapter
+    // after RESTORATION_PROVIDER changes (#7).
+    providerJobId: text("provider_job_id"),
+    provider: restorationProvider("provider"),
+    // Poll lease: only the request that set it may call getStatus until it
+    // passes (CLAUDE.md decision 2).
+    pollingUntil: timestamp("polling_until", { withTimezone: true }),
   },
   (t) => [
     // Serves the photos → restorations cascade (one lookup per deleted photo)

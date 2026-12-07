@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { FakeProvider } from "./fake-provider";
+import { PROVIDER_NAMES, type ProviderName } from "./provider-names";
 import { parseReplicateEnv, ReplicateProvider } from "./replicate-provider";
 import type { RestorationProvider } from "./types";
-
-const PROVIDER_NAMES = ["fake", "replicate", "gemini"] as const;
-type ProviderName = (typeof PROVIDER_NAMES)[number];
 
 const envSchema = z.object({
   RESTORATION_PROVIDER: z.enum(PROVIDER_NAMES).default("replicate"),
