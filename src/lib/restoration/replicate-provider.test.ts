@@ -268,3 +268,92 @@ describe("ReplicateProvider.getStatus (single step)", () => {
     },
   );
 });
+
+describe("ReplicateProvider chained steps", () => {
+  const NEXT_ID = "nextprediction123";
+  const nextStarting = { ...starting, id: NEXT_ID };
+
+  it("starts only the first step and keeps the rest in the job id", async () => {
+    const { replicate, calls } = provider(json(starting, 201));
+    const id = await replicate.start({
+      ...job,
+      steps: [
+        { kind: "restore" },
+        { kind: "faces" },
+        { kind: "upscale", factor: 4 },
+      ],
+    });
+    expect(id).toBe(`replicate:${PREDICTION_ID}:faces,upscale-4`);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("starts the next step on the previous output and returns the new job id", async () => {
+    const { replicate, calls } = provider(
+      json(succeeded),
+      json(nextStarting, 201),
+    );
+
+    expect(
+      await replicate.getStatus(`replicate:${PREDICTION_ID}:faces,upscale-4`),
+    ).toEqual({
+      status: "processing",
+      providerJobId: `replicate:${NEXT_ID}:upscale-4`,
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].url).toBe(API);
+    expect(calls[1].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual({
+      version: REPLICATE_MODELS.faces.version,
+      input: REPLICATE_MODELS.faces.buildInput(succeeded.output, {
+        kind: "faces",
+      }),
+    });
+  });
+
+  it("passes the upscale factor to the last step", async () => {
+    const { replicate, calls } = provider(
+      json(succeeded),
+      json(nextStarting, 201),
+    );
+    await replicate.getStatus(`replicate:${PREDICTION_ID}:upscale-4`);
+    expect(JSON.parse(String(calls[1].init?.body)).input).toEqual(
+      REPLICATE_MODELS.upscale.buildInput(succeeded.output, {
+        kind: "upscale",
+        factor: 4,
+      }),
+    );
+  });
+
+  it("reports succeeded only after the last step", async () => {
+    const { replicate, calls } = provider(json(succeeded));
+    expect(await replicate.getStatus(`replicate:${NEXT_ID}:`)).toEqual({
+      status: "succeeded",
+      outputUrl: succeeded.output,
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("keeps the job id while a middle step is still running", async () => {
+    const { replicate } = provider(json(processing));
+    expect(
+      await replicate.getStatus(`replicate:${PREDICTION_ID}:faces`),
+    ).toEqual({ status: "processing" });
+  });
+
+  it("fails the job without starting later steps when a step fails", async () => {
+    const { replicate, calls } = provider(json(failed));
+    expect(
+      await replicate.getStatus(`replicate:${PREDICTION_ID}:faces`),
+    ).toMatchObject({ status: "failed" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("throws a retryable error if the next step can't be started yet", async () => {
+    const { replicate } = provider(json(succeeded), json({}, 503));
+    const error = await caught(
+      replicate.getStatus(`replicate:${PREDICTION_ID}:faces`),
+    );
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error).toMatchObject({ retryable: true });
+  });
+});
