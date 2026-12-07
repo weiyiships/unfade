@@ -1,0 +1,1 @@
+ALTER TABLE "photos" ADD CONSTRAINT "photos_exactly_one_owner" CHECK (num_nonnulls("photos"."user_id", "photos"."visitor_session_id") = 1);

@@ -1,0 +1,150 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { restorations } from "@/lib/db/schema";
+import { setupTestDb } from "@/lib/db/test-db";
+import { ProviderError } from "@/lib/restoration/provider-error";
+import { startRestoration } from "./start-restoration";
+import { createOwnedPhoto, stubProvider, visitor } from "./test-helpers";
+import { USER_MESSAGES } from "./user-messages";
+
+const testDb = setupTestDb();
+
+async function storedRow(id: string) {
+  const [row] = await testDb()
+    .select()
+    .from(restorations)
+    .where(eq(restorations.id, id));
+  return row;
+}
+
+describe("startRestoration", () => {
+  it("creates a row and starts the provider job with the ordered steps", async () => {
+    const owner = visitor();
+    const { photo, store } = await createOwnedPhoto(testDb(), owner);
+    const provider = stubProvider();
+
+    const result = await startRestoration({
+      db: testDb(),
+      store,
+      provider,
+      providerName: "replicate",
+      owner,
+      photoId: photo.id,
+      options: { upscale: 2, faces: true },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restoration).toEqual({
+      id: expect.any(String),
+      status: "processing",
+      error: null,
+      resultImageUrl: null,
+    });
+    expect(provider.start).toHaveBeenCalledWith({
+      restorationId: result.restoration.id,
+      imageUrl: await store.providerUrl(photo.originalUrl),
+      steps: [
+        { kind: "restore" },
+        { kind: "faces" },
+        { kind: "upscale", factor: 2 },
+      ],
+    });
+    expect(await storedRow(result.restoration.id)).toMatchObject({
+      photoId: photo.id,
+      status: "processing",
+      providerJobId: "job-1",
+      provider: "replicate",
+      optionsJson: { restore: true, faces: true, colorize: false, upscale: 2 },
+    });
+  });
+
+  it("turns general restoration on by default (FR-2)", async () => {
+    const owner = visitor();
+    const { photo, store } = await createOwnedPhoto(testDb(), owner);
+    const provider = stubProvider();
+
+    await startRestoration({
+      db: testDb(),
+      store,
+      provider,
+      providerName: "fake",
+      owner,
+      photoId: photo.id,
+      options: {},
+    });
+
+    expect(provider.start).toHaveBeenCalledWith(
+      expect.objectContaining({ steps: [{ kind: "restore" }] }),
+    );
+  });
+
+  it("returns not_found for another visitor's photo without starting anything", async () => {
+    const { photo, store } = await createOwnedPhoto(testDb(), visitor());
+    const provider = stubProvider();
+
+    const result = await startRestoration({
+      db: testDb(),
+      store,
+      provider,
+      providerName: "fake",
+      owner: visitor(),
+      photoId: photo.id,
+      options: {},
+    });
+
+    expect(result).toEqual({ ok: false, code: "not_found" });
+    expect(provider.start).not.toHaveBeenCalled();
+    expect(
+      await testDb()
+        .select()
+        .from(restorations)
+        .where(eq(restorations.photoId, photo.id)),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ["a retryable", new ProviderError("HTTP 503", { retryable: true })],
+    ["a non-retryable", new ProviderError("HTTP 422", { retryable: false })],
+    ["an unexpected", new Error("boom")],
+  ])(
+    "marks the row failed with a user-safe message on %s start error",
+    async (_, error) => {
+      const owner = visitor();
+      const { photo, store } = await createOwnedPhoto(testDb(), owner);
+      const provider = stubProvider({
+        start: async () => {
+          throw error;
+        },
+      });
+
+      const result = await startRestoration({
+        db: testDb(),
+        store,
+        provider,
+        providerName: "fake",
+        owner,
+        photoId: photo.id,
+        options: {},
+      });
+
+      expect(result).toEqual({
+        ok: true,
+        restoration: {
+          id: expect.any(String),
+          status: "failed",
+          error: USER_MESSAGES.startFailed,
+          resultImageUrl: null,
+        },
+      });
+      if (!result.ok) return;
+      const row = await storedRow(result.restoration.id);
+      expect(row).toMatchObject({
+        status: "failed",
+        providerJobId: null,
+        error: USER_MESSAGES.startFailed,
+      });
+      expect(row.completedAt).toBeInstanceOf(Date);
+    },
+  );
+});

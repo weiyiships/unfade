@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { FakeProvider } from "./fake-provider";
+import { PROVIDER_NAMES, type ProviderName } from "./provider-names";
 import { parseReplicateEnv, ReplicateProvider } from "./replicate-provider";
 import type { RestorationProvider } from "./types";
-
-const PROVIDER_NAMES = ["fake", "replicate", "gemini"] as const;
-type ProviderName = (typeof PROVIDER_NAMES)[number];
 
 const envSchema = z.object({
   RESTORATION_PROVIDER: z.enum(PROVIDER_NAMES).default("replicate"),
@@ -20,15 +18,27 @@ const FACTORIES: Partial<
   replicate: (env) => new ReplicateProvider(parseReplicateEnv(env)),
 };
 
-export function selectProvider(env: Env): RestorationProvider {
+/** The adapter new jobs start with. Throws if RESTORATION_PROVIDER is unknown. */
+export function configuredProviderName(env: Env): ProviderName {
   const parsed = envSchema.safeParse(env);
   if (!parsed.success) {
     throw new Error(
       `RESTORATION_PROVIDER must be one of ${PROVIDER_NAMES.join(", ")}`,
     );
   }
-  const name = parsed.data.RESTORATION_PROVIDER;
+  return parsed.data.RESTORATION_PROVIDER;
+}
+
+/** The adapter a stored job was started with, so a provider switch can't strand it. */
+export function selectProviderByName(
+  name: ProviderName,
+  env: Env,
+): RestorationProvider {
   const factory = FACTORIES[name];
   if (!factory) throw new Error(`${name} provider is not implemented yet`);
   return factory(env);
+}
+
+export function selectProvider(env: Env): RestorationProvider {
+  return selectProviderByName(configuredProviderName(env), env);
 }

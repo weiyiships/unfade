@@ -29,4 +29,10 @@ describe("foreign-key indexes", () => {
       await indexesLeadingWith("restorations", "photo_id"),
     ).not.toHaveLength(0);
   });
+
+  it("indexes photos.visitor_session_id for visitor lookups and cleanup (#9)", async () => {
+    expect(
+      await indexesLeadingWith("photos", "visitor_session_id"),
+    ).not.toHaveLength(0);
+  });
 });
