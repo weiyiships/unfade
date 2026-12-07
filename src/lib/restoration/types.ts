@@ -15,8 +15,29 @@ export type ProviderStatus =
   | { status: "succeeded"; outputUrl: string }
   | { status: "failed"; error: string };
 
+/** A downloaded output image. Never hand the provider's URL to the client. */
+export type ProviderOutput = {
+  body: ReadableStream<Uint8Array>;
+  contentType: OutputContentType;
+};
+
+export const OUTPUT_CONTENT_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+export type OutputContentType = (typeof OUTPUT_CONTENT_TYPES)[number];
+
+/** The bare media type if it's one we store, otherwise null. */
+export function outputContentType(
+  header: string | null,
+): OutputContentType | null {
+  const type = header?.split(";")[0].trim().toLowerCase();
+  return OUTPUT_CONTENT_TYPES.find((t) => t === type) ?? null;
+}
+
 /**
- * Both methods may throw a `ProviderError`. `retryable: true` (network, 429,
+ * All methods may throw a `ProviderError`. `retryable: true` (network, 429,
  * 5xx, timeout) means "no answer yet": keep the job as it is and poll again.
  * `retryable: false` means the job can't go on: mark it failed.
  *
@@ -26,4 +47,10 @@ export type ProviderStatus =
 export interface RestorationProvider {
   start(job: RestorationJob): Promise<string>;
   getStatus(providerJobId: string): Promise<ProviderStatus>;
+  /**
+   * Downloads a `succeeded` output so the caller can copy it into our storage
+   * (CLAUDE.md decision 5). Output URLs may need the provider's credentials,
+   * which only the adapter holds.
+   */
+  fetchOutput(outputUrl: string): Promise<ProviderOutput>;
 }

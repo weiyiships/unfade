@@ -1,10 +1,20 @@
+import { ProviderError } from "./provider-error";
 import type {
+  ProviderOutput,
   ProviderStatus,
   RestorationJob,
   RestorationProvider,
 } from "./types";
 
 const DEFAULT_PROCESSING_MS = 3_000;
+const OUTPUT_URL_PATTERN = /^https:\/\/fake\.provider\.test\/fake-[^/]+\.png$/;
+// A 1x1 transparent PNG, so tests and e2e get a real image.
+const ONE_PIXEL_PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  ),
+  (c) => c.charCodeAt(0),
+);
 const JOB_ID_PATTERN = /^(fake-.+)\.(\d+)\.(\d+)\.(ok|fail)$/;
 
 /**
@@ -39,6 +49,16 @@ export class FakeProvider implements RestorationProvider {
     return {
       status: "succeeded",
       outputUrl: `https://fake.provider.test/${name}.png`,
+    };
+  }
+
+  async fetchOutput(outputUrl: string): Promise<ProviderOutput> {
+    if (!OUTPUT_URL_PATTERN.test(outputUrl)) {
+      throw new ProviderError("Unexpected output URL", { retryable: false });
+    }
+    return {
+      body: new Blob([ONE_PIXEL_PNG]).stream(),
+      contentType: "image/png",
     };
   }
 }

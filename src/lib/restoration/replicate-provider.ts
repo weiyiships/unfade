@@ -3,10 +3,12 @@ import { z } from "zod";
 import type { RestorationStep } from "@/lib/domain/restoration-options";
 import { ProviderError } from "./provider-error";
 import { REPLICATE_MODELS } from "./replicate-models";
-import type {
-  ProviderStatus,
-  RestorationJob,
-  RestorationProvider,
+import {
+  outputContentType,
+  type ProviderOutput,
+  type ProviderStatus,
+  type RestorationJob,
+  type RestorationProvider,
 } from "./types";
 
 const MISSING_TOKEN =
@@ -46,6 +48,8 @@ export type Prediction = z.infer<typeof predictionSchema>;
 
 const API_URL = "https://api.replicate.com/v1/predictions";
 const REQUEST_TIMEOUT_MS = 10_000;
+// Downloads include the body; an upscaled image can take a while.
+const DOWNLOAD_TIMEOUT_MS = 45_000;
 const GENERIC_FAILURE = "Restoration failed. Please try again.";
 const UNEXPECTED_RESPONSE =
   "The restoration service sent an unexpected response.";
@@ -191,6 +195,36 @@ export class ReplicateProvider implements RestorationProvider {
       throw new ProviderError(UNEXPECTED_RESPONSE, { retryable: false });
     }
     return parsed.data;
+  }
+
+  async fetchOutput(url: string): Promise<ProviderOutput> {
+    // Same host rule as the prediction schema: never send the token elsewhere.
+    if (!outputUrl.safeParse(url).success) {
+      throw new ProviderError(UNEXPECTED_RESPONSE, { retryable: false });
+    }
+    let response: Response;
+    try {
+      response = await this.fetch(url, {
+        method: "GET",
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+        headers: { Authorization: `Bearer ${this.apiToken}` },
+      });
+    } catch {
+      throw new ProviderError("Could not reach the restoration service.", {
+        retryable: true,
+      });
+    }
+    if (!response.ok) {
+      throw new ProviderError(
+        `Replicate output download failed with HTTP ${response.status}.`,
+        { retryable: isRetryable(response.status) },
+      );
+    }
+    const contentType = outputContentType(response.headers.get("content-type"));
+    if (!contentType || !response.body) {
+      throw new ProviderError(UNEXPECTED_RESPONSE, { retryable: false });
+    }
+    return { body: response.body, contentType };
   }
 
   private async request(path: string, init: RequestInit): Promise<Response> {
