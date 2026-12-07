@@ -40,18 +40,20 @@ export async function createOwnedPhoto(
   return { photo, store };
 }
 
-/** A provider whose answers each test scripts. */
+/** A provider whose answers each test scripts. Every method is a spy. */
 export function stubProvider(overrides: Partial<RestorationProvider> = {}) {
-  const provider = {
-    start: vi.fn(async (): Promise<string> => "job-1"),
-    getStatus: vi.fn(async (): Promise<ProviderStatus> => ({
-      status: "processing",
-    })),
-    fetchOutput: vi.fn(async (): Promise<ProviderOutput> => ({
-      body: new Blob([PNG]).stream(),
-      contentType: "image/png",
-    })),
-    ...overrides,
+  return {
+    start: vi.fn(overrides.start ?? (async (): Promise<string> => "job-1")),
+    getStatus: vi.fn(
+      overrides.getStatus ??
+        (async (): Promise<ProviderStatus> => ({ status: "processing" })),
+    ),
+    fetchOutput: vi.fn(
+      overrides.fetchOutput ??
+        (async (): Promise<ProviderOutput> => ({
+          body: new Blob([PNG]).stream(),
+          contentType: "image/png",
+        })),
+    ),
   };
-  return provider;
 }
