@@ -15,12 +15,13 @@ Unfade deploys to Vercel through its GitHub integration (#6). `main` deploys to 
 
 `.env.example` lists every variable the app reads, with no values. `src/test/deploy-config.test.ts` fails if one of the variables below is missing from it, or if it gains a real value.
 
-| Variable               | Production             | Preview               | Set by           |
-| ---------------------- | ---------------------- | --------------------- | ---------------- |
-| `DATABASE_URL`         | Neon production branch | Neon preview branch   | Neon integration |
-| `RESTORATION_PROVIDER` | `replicate`            | `fake` or `replicate` | Team member      |
-| `REPLICATE_API_TOKEN`  | Secret, Sensitive      | Secret, Sensitive     | Team member      |
+| Variable               | Production        | Preview               | Set by           |
+| ---------------------- | ----------------- | --------------------- | ---------------- |
+| `DATABASE_URL`         | Neon database     | Same Neon database    | Neon integration |
+| `RESTORATION_PROVIDER` | `replicate`       | `fake` or `replicate` | Team member      |
+| `REPLICATE_API_TOKEN`  | Secret, Sensitive | Secret, Sensitive     | Team member      |
 
+- Production, Preview, and Development share one Neon database: the integration sets a single `DATABASE_URL` for all three. PR previews and local dev therefore read and write production data. Give Preview its own database (for example, Neon branches per preview) before real users arrive.
 - Mark tokens **Sensitive** so they can't be read back from the dashboard.
 - `RESTORATION_PROVIDER=fake` on Preview keeps PR previews from spending Replicate credits. Switch a preview to `replicate` only for a deliberate live check.
 - Add new variables to this table, to `.env.example`, and to `DEPLOY_ENV_VARS` in `src/test/deploy-config.test.ts` in the same PR. Vercel Blob (`BLOB_READ_WRITE_TOKEN`) and the auth JWT secret are added with their features.
