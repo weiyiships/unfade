@@ -8,6 +8,14 @@ export type RestorationStep =
   | { kind: "colorize" }
   | { kind: "upscale"; factor: 2 | 4 };
 
+/** Short names shown next to each option (picker, history). */
+export const OPTION_LABELS: Record<StepKind, string> = {
+  restore: "General restoration",
+  faces: "Face enhancement",
+  colorize: "Colorization",
+  upscale: "Upscaling",
+};
+
 export const OPTION_DESCRIPTIONS: Record<StepKind, string> = {
   restore: "Repairs scratches, tears, dust, and fading.",
   faces: "Sharpens blurry faces so people look clearer.",

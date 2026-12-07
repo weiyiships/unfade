@@ -87,10 +87,15 @@ describe("RestorationOptionsPicker", () => {
     await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
     await user.click(screen.getByRole("radio", { name: "4x" }));
 
-    expect(lastCall(onChange)).toEqual([
-      { restore: true, faces: true, colorize: true, upscale: 4 },
-      { restore: true, faces: true, colorize: true, upscale: 4 },
-    ]);
+    const [next, parsed] = lastCall(onChange);
+    // `next` is the raw picker value; `parsed` has the schema defaults applied.
+    expect(next).toEqual({ faces: true, colorize: true, upscale: 4 });
+    expect(parsed).toEqual({
+      restore: true,
+      faces: true,
+      colorize: true,
+      upscale: 4,
+    });
   });
 
   it("omits upscale when it is switched back off", async () => {
