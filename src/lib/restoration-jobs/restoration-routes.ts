@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/db/client";
 import { consumeRateLimit } from "@/lib/db/rate-limits";
 import { restorationLimitMessage } from "@/lib/domain/rate-limits";
+import { logError } from "@/lib/log";
 import { restorationLimitKey } from "@/lib/rate-limit/keys";
 import {
   configuredProviderName,
@@ -99,7 +100,8 @@ export async function postRestoration(request: NextRequest): Promise<Response> {
     }
     if (!result.ok) return errorResponse(404, "not_found", "Photo not found");
     return restorationResponse(result.restoration, 201);
-  } catch {
+  } catch (error) {
+    logError("restorations.start", error);
     return internalError();
   }
 }
@@ -125,7 +127,8 @@ export async function getRestoration(
     });
     if (!result.ok) return notFound();
     return restorationResponse(result.restoration, 200);
-  } catch {
+  } catch (error) {
+    logError("restorations.poll", error);
     return internalError();
   }
 }

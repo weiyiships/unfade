@@ -258,6 +258,53 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
     ).toEqual([]);
   });
 
+  describe("logging 500s (#45)", () => {
+    function captureStderr() {
+      return vi.spyOn(console, "error").mockImplementation(() => {});
+    }
+
+    it("logs a failed start once as restorations.start", async () => {
+      const { cookie, photo } = await visitorWithPhoto();
+      vi.stubEnv("RESTORATION_PROVIDER", "replicate");
+      vi.stubEnv("REPLICATE_API_TOKEN", "");
+      const stderr = captureStderr();
+
+      await post({ photoId: photo.id, options: {} }, cookie);
+
+      expect(stderr).toHaveBeenCalledTimes(1);
+      const line = String(stderr.mock.calls[0][0]);
+      expect(JSON.parse(line)).toMatchObject({
+        level: "error",
+        event: "restorations.start",
+      });
+      for (const host of PRIVATE_HOSTS) expect(line).not.toContain(host);
+      expect(line).not.toContain("family.jpg");
+      stderr.mockRestore();
+    });
+
+    it("answers a failed poll with a generic 500 and logs it once as restorations.poll", async () => {
+      const { cookie, photo } = await visitorWithPhoto();
+      const started = await json(
+        await post({ photoId: photo.id, options: {} }, cookie),
+      );
+      vi.stubEnv("IMAGE_STORE", "");
+      const stderr = captureStderr();
+
+      const response = await get(started.restoration.id, cookie);
+
+      expect(response.status).toBe(500);
+      expect(await json(response)).toEqual({
+        error: { code: "internal_error", message: "Something went wrong" },
+      });
+      expect(stderr).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(stderr.mock.calls[0][0]))).toMatchObject({
+        level: "error",
+        event: "restorations.poll",
+      });
+      stderr.mockRestore();
+    });
+  });
+
   describe("rate limit (#19, FR-2)", () => {
     let ipCounter = 0;
     const newIp = () => ({
