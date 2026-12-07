@@ -7,6 +7,10 @@ export const RATE_LIMITS = {
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitBucket = keyof typeof RATE_LIMITS;
+export const RATE_LIMIT_BUCKETS = [
+  "restorations",
+  "login",
+] as const satisfies readonly RateLimitBucket[];
 
 /** Seconds until the oldest hit still in the window expires (at least 1). */
 export function retryAfterSeconds(
