@@ -4,31 +4,41 @@ import type {
   RestorationProvider,
 } from "./types";
 
+const DEFAULT_PROCESSING_MS = 3_000;
+const JOB_ID_PATTERN = /^(fake-.+)\.(\d+)\.(\d+)\.(ok|fail)$/;
+
+/**
+ * Deterministic stand-in for a real provider, for tests and e2e.
+ *
+ * Stateless: everything `getStatus` needs (start time, processing window,
+ * failure mode) is encoded in the provider job id, so a job started in one
+ * request can be polled from any instance, process, or function (#29).
+ */
 export class FakeProvider implements RestorationProvider {
-  private readonly polls = new Map<string, number>();
-  private readonly pollsUntilDone: number;
+  private readonly processingMs: number;
   private readonly fail: boolean;
 
-  constructor(options: { pollsUntilDone?: number; fail?: boolean } = {}) {
-    this.pollsUntilDone = options.pollsUntilDone ?? 1;
+  constructor(options: { processingMs?: number; fail?: boolean } = {}) {
+    this.processingMs = options.processingMs ?? DEFAULT_PROCESSING_MS;
     this.fail = options.fail ?? false;
   }
 
   async start(job: RestorationJob): Promise<string> {
-    const id = `fake-${job.restorationId}`;
-    this.polls.set(id, 0);
-    return id;
+    const outcome = this.fail ? "fail" : "ok";
+    return `fake-${job.restorationId}.${Date.now()}.${this.processingMs}.${outcome}`;
   }
 
   async getStatus(providerJobId: string): Promise<ProviderStatus> {
-    const count = this.polls.get(providerJobId);
-    if (count === undefined) return { status: "failed", error: "Unknown job" };
-    this.polls.set(providerJobId, count + 1);
-    if (count < this.pollsUntilDone) return { status: "processing" };
-    if (this.fail) return { status: "failed", error: "Fake failure" };
+    const match = JOB_ID_PATTERN.exec(providerJobId);
+    if (!match) return { status: "failed", error: "Unknown job" };
+    const [, name, startedAt, processingMs, outcome] = match;
+    if (Date.now() - Number(startedAt) < Number(processingMs)) {
+      return { status: "processing" };
+    }
+    if (outcome === "fail") return { status: "failed", error: "Fake failure" };
     return {
       status: "succeeded",
-      outputUrl: `https://fake.provider.test/${providerJobId}.png`,
+      outputUrl: `https://fake.provider.test/${name}.png`,
     };
   }
 }
