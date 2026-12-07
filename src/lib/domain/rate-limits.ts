@@ -30,8 +30,17 @@ export function retryAfterSeconds(
   );
 }
 
-export function restorationLimitMessage(retryAfter: number): string {
+const minutesText = (retryAfter: number) => {
   const minutes = Math.max(1, Math.ceil(retryAfter / 60));
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+};
+
+export function restorationLimitMessage(retryAfter: number): string {
   const { limit } = RATE_LIMITS.restorations;
-  return `You've reached the limit of ${limit} restorations an hour. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+  return `You've reached the limit of ${limit} restorations an hour. Try again in ${minutesText(retryAfter)}.`;
+}
+
+/** Generic on purpose: it doesn't say whether the email has an account. */
+export function loginLimitMessage(retryAfter: number): string {
+  return `Too many login attempts. Try again in ${minutesText(retryAfter)}.`;
 }
