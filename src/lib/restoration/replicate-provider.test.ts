@@ -124,6 +124,30 @@ describe("predictionSchema", () => {
     ).toBe(false);
   });
 
+  it("rejects an id that can't sit inside a provider job id", () => {
+    expect(
+      predictionSchema.safeParse({ ...processing, id: "a:b" }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an output URL outside Replicate's delivery hosts", () => {
+    expect(
+      predictionSchema.safeParse({
+        ...succeeded,
+        output: "https://attacker.test/out.png",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts output on a replicate.delivery subdomain", () => {
+    expect(
+      predictionSchema.safeParse({
+        ...succeeded,
+        output: "https://pbxt.replicate.delivery/abc/out.png",
+      }).success,
+    ).toBe(true);
+  });
+
   it("rejects a prediction without an id", () => {
     expect(predictionSchema.safeParse(without(processing, "id")).success).toBe(
       false,
@@ -180,6 +204,31 @@ describe("ReplicateProvider.start", () => {
 
 describe("ReplicateProvider.getStatus (single step)", () => {
   const id = `replicate:${PREDICTION_ID}:`;
+
+  it("sets a timeout on every request", async () => {
+    const { replicate, calls } = provider(json(processing));
+    await replicate.getStatus(id);
+    expect(calls[0].init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("throws a retryable error when the request times out", async () => {
+    const { replicate } = provider(
+      new DOMException("The operation timed out.", "TimeoutError"),
+    );
+    const error = await caught(replicate.getStatus(id));
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error).toMatchObject({ retryable: true });
+  });
+
+  it.each([
+    ["HTTP 401", 401],
+    ["HTTP 403", 403],
+  ])("throws a non-retryable error on %s", async (_name, status) => {
+    const { replicate } = provider(json({ detail: "no" }, status));
+    const error = await caught(replicate.getStatus(id));
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error).toMatchObject({ retryable: false });
+  });
 
   it("fetches the prediction with the token", async () => {
     const { replicate, calls } = provider(json(processing));
@@ -356,4 +405,19 @@ describe("ReplicateProvider chained steps", () => {
     expect(error).toBeInstanceOf(ProviderError);
     expect(error).toMatchObject({ retryable: true });
   });
+
+  it.each([
+    ["HTTP 422", json({ detail: "bad input" }, 422)],
+    ["a malformed body", json({ nope: true }, 201)],
+  ])(
+    "throws a non-retryable error if the next step is rejected (%s)",
+    async (_name, response) => {
+      const { replicate } = provider(json(succeeded), response);
+      const error = await caught(
+        replicate.getStatus(`replicate:${PREDICTION_ID}:faces`),
+      );
+      expect(error).toBeInstanceOf(ProviderError);
+      expect(error).toMatchObject({ retryable: false });
+    },
+  );
 });
