@@ -8,17 +8,30 @@ const job: RestorationJob = {
   steps: [{ kind: "restore" }],
 };
 
+const START = new Date("2026-01-01T00:00:00Z");
+
 describe("FakeProvider", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(START);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("returns a deterministic provider job id", async () => {
-    const provider = new FakeProvider();
-    expect(await provider.start(job)).toBe("fake-r1");
-    expect(await new FakeProvider().start(job)).toBe("fake-r1");
+    const id = await new FakeProvider().start(job);
+    expect(id).toBe(`fake-r1.${START.getTime()}.3000.ok`);
+    expect(await new FakeProvider().start(job)).toBe(id);
   });
 
   it("reports processing first, then succeeded with an output URL", async () => {
-    const provider = new FakeProvider({ pollsUntilDone: 1 });
+    const provider = new FakeProvider({ processingMs: 1_000 });
     const id = await provider.start(job);
     expect(await provider.getStatus(id)).toEqual({ status: "processing" });
+    vi.advanceTimersByTime(999);
+    expect(await provider.getStatus(id)).toEqual({ status: "processing" });
+    vi.advanceTimersByTime(1);
     expect(await provider.getStatus(id)).toEqual({
       status: "succeeded",
       outputUrl: "https://fake.provider.test/fake-r1.png",
@@ -26,7 +39,7 @@ describe("FakeProvider", () => {
   });
 
   it("can be configured to fail for error-path tests", async () => {
-    const provider = new FakeProvider({ pollsUntilDone: 0, fail: true });
+    const provider = new FakeProvider({ processingMs: 0, fail: true });
     const id = await provider.start(job);
     expect(await provider.getStatus(id)).toEqual({
       status: "failed",
@@ -41,14 +54,6 @@ describe("FakeProvider", () => {
   });
 
   describe("across instances (#29)", () => {
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-    });
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     it("polls a job started on another instance to succeeded", async () => {
       const id = await new FakeProvider().start(job);
       const poller = new FakeProvider();
