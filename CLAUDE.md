@@ -95,7 +95,7 @@ These follow from the PRD and from platform limits. Change one only by updating 
 - Do check the PRD acceptance criteria for the story you're working on, and list them as a checklist in the PR.
 - Do keep the provider choice behind the adapter, and add new restoration options there and in the domain pipeline order.
 - Do show progress, error, and retry states for every restoration (PRD FR-2). Retry reuses the uploaded photo.
-- Do rate-limit restoration and login endpoints server-side (PRD FR-2, FR-7).
+- Do rate-limit restoration and login endpoints server-side (PRD FR-2, FR-7). Limits are sliding windows in the `rate_limits` table (`src/lib/db/rate-limits.ts`), keyed by an HMAC of the user id, the IP from `x-vercel-forwarded-for` (visitors), or the email (login), never the raw value. Rules live in `src/lib/domain/rate-limits.ts`.
 - Do delete both the original and the restored Blob when a restoration or photo is deleted.
 - Do ask before adding a new dependency, external service, or paid API.
 
