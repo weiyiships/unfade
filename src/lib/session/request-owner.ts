@@ -4,12 +4,19 @@ import type { NextRequest } from "next/server";
 import type { Owner } from "@/lib/db/ownership";
 import { parseSessionEnv } from "./session-env";
 import {
+  issueUserToken,
+  USER_SESSION_TTL_SECONDS,
+  verifyUserToken,
+} from "./user-token";
+import {
   issueVisitorToken,
   VISITOR_SESSION_TTL_SECONDS,
   verifyVisitorToken,
 } from "./visitor-token";
 
 export const VISITOR_COOKIE = "unfade_visitor";
+/** The login cookie (FR-7, #15). */
+export const USER_COOKIE = "unfade_session";
 
 export type SessionCookie = {
   name: string;
@@ -33,6 +40,16 @@ export type CookieReader = {
   get(name: string): { value: string } | undefined;
 };
 
+function cookieOptions(maxAge: number): SessionCookie["options"] {
+  return {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge,
+  };
+}
+
 async function visitorIdFrom(
   cookies: CookieReader,
   secret: Uint8Array,
@@ -42,8 +59,8 @@ async function visitorIdFrom(
 }
 
 /**
- * Who the request acts for, or null if nobody. Account users (#15) will be
- * resolved here from the login cookie before falling back to the visitor.
+ * Who the request acts for, or null if nobody: the logged-in user if the
+ * login cookie is valid, otherwise the visitor.
  */
 export function getRequestOwner(request: NextRequest): Promise<Owner | null> {
   return getOwnerFromCookies(request.cookies);
@@ -53,8 +70,28 @@ export function getRequestOwner(request: NextRequest): Promise<Owner | null> {
 export async function getOwnerFromCookies(
   cookies: CookieReader,
 ): Promise<Owner | null> {
-  const visitorId = await visitorIdFrom(cookies, sessionSecret());
+  const secret = sessionSecret();
+  const userToken = cookies.get(USER_COOKIE)?.value;
+  const userId = userToken ? await verifyUserToken(userToken, secret) : null;
+  if (userId) return { kind: "user", userId };
+  const visitorId = await visitorIdFrom(cookies, secret);
   return visitorId ? { kind: "visitor", visitorId } : null;
+}
+
+/** The login cookie for `userId`, set by signup and login. */
+export async function userSessionCookie(
+  userId: string,
+): Promise<SessionCookie> {
+  return {
+    name: USER_COOKIE,
+    value: await issueUserToken(userId, sessionSecret()),
+    options: cookieOptions(USER_SESSION_TTL_SECONDS),
+  };
+}
+
+/** Logout: the same cookie, emptied and expired. The visitor cookie stays. */
+export function clearedUserCookie(): SessionCookie {
+  return { name: USER_COOKIE, value: "", options: cookieOptions(0) };
 }
 
 /**
@@ -73,13 +110,7 @@ export async function ensureVisitorSession(
     cookie: {
       name: VISITOR_COOKIE,
       value: await issueVisitorToken(visitorId, secret),
-      options: {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: VISITOR_SESSION_TTL_SECONDS,
-      },
+      options: cookieOptions(VISITOR_SESSION_TTL_SECONDS),
     },
   };
 }

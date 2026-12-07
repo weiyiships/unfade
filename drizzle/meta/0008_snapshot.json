@@ -1,5 +1,5 @@
 {
-  "id": "76031b1a-c854-4d1f-a093-e07cd63e820f",
+  "id": "a3476190-7004-47af-95a6-ec413f58efeb",
   "prevId": "58dc44a4-2ff4-45b1-b5f9-db9a3eecae84",
   "version": "7",
   "dialect": "postgresql",
@@ -101,21 +101,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "photos_original_url_idx": {
-          "name": "photos_original_url_idx",
-          "columns": [
-            {
-              "expression": "original_url",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -150,6 +135,53 @@
           "value": "num_nonnulls(\"photos\".\"user_id\", \"photos\".\"visitor_session_id\") = 1"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.rate_limits": {
+      "name": "rate_limits",
+      "schema": "",
+      "columns": {
+        "bucket": {
+          "name": "bucket",
+          "type": "rate_limit_bucket",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_hash": {
+          "name": "key_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hits": {
+          "name": "hits",
+          "type": "timestamp with time zone[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "rate_limits_bucket_key_hash_pk": {
+          "name": "rate_limits_bucket_key_hash_pk",
+          "columns": [
+            "bucket",
+            "key_hash"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.restorations": {
@@ -335,6 +367,14 @@
     }
   },
   "enums": {
+    "public.rate_limit_bucket": {
+      "name": "rate_limit_bucket",
+      "schema": "public",
+      "values": [
+        "restorations",
+        "login"
+      ]
+    },
     "public.restoration_provider": {
       "name": "restoration_provider",
       "schema": "public",

@@ -146,12 +146,14 @@ export function useRestorationJob(photoId: string) {
         }
         return;
       }
-      // Only a 400 carries a message meant for the user (the options error).
+      // Only a 400 (the options error) and a 429 (the rate limit) carry a
+      // message meant for the user.
       const apiError = apiErrorSchema.safeParse(body);
       setState({
         phase: "failed",
         message:
-          response.status === 400 && apiError.success
+          (response.status === 400 || response.status === 429) &&
+          apiError.success
             ? apiError.data.error.message
             : CLIENT_MESSAGES.startFailed,
       });

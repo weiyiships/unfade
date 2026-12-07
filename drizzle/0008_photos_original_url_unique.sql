@@ -1,1 +1,0 @@
-CREATE UNIQUE INDEX "photos_original_url_idx" ON "photos" USING btree ("original_url");

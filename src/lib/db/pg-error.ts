@@ -7,7 +7,7 @@ export const PG = {
   invalidTextRepresentation: "22P02",
 } as const;
 
-/** The Postgres error code on a thrown query error (Drizzle wraps it in `cause`). */
+/** The Postgres error code on a thrown error (Drizzle wraps it in `cause`), or "unknown". */
 export function pgErrorCodeOf(error: unknown): string {
   const cause = (error as { cause?: { code?: string } } | null)?.cause;
   return cause?.code ?? (error as { code?: string } | null)?.code ?? "unknown";

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { RestorationOptions } from "@/lib/domain/restoration-options";
+import { RATE_LIMIT_BUCKETS } from "@/lib/domain/rate-limits";
 import { RESTORATION_STATUSES } from "@/lib/domain/restoration-status";
 import { PROVIDER_NAMES } from "@/lib/restoration/provider-names";
 import {
@@ -9,6 +10,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -107,4 +109,24 @@ export const restorations = pgTable(
     // and the FR-6 history join.
     index("restorations_photo_id_created_at_idx").on(t.photoId, t.createdAt),
   ],
+);
+
+export const rateLimitBucket = pgEnum("rate_limit_bucket", RATE_LIMIT_BUCKETS);
+
+/**
+ * Sliding-window rate limits (#19). One row per bucket and key. `key_hash` is
+ * an HMAC of the IP, user id, or email, never the raw value. `hits` holds only
+ * the timestamps still inside the window, so at most `limit` of them.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    bucket: rateLimitBucket("bucket").notNull(),
+    keyHash: text("key_hash").notNull(),
+    hits: timestamp("hits", { withTimezone: true }).array().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.bucket, t.keyHash] })],
 );

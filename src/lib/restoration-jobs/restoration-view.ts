@@ -6,6 +6,9 @@ export type { RestorationView };
 export type JobResult =
   { ok: true; restoration: RestorationView } | { ok: false; code: "not_found" };
 
+export type StartResult =
+  JobResult | { ok: false; code: "rate_limited"; retryAfterSeconds: number };
+
 export function toView(row: Restoration): RestorationView {
   return {
     id: row.id,
