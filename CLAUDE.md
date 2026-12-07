@@ -19,6 +19,7 @@ Product requirements (imported so they are always in context):
 - Context management for long sessions: `docs/claude/context-management.md`
 - Read-only access to the local dev database through the `unfade-db` MCP server (setup, tools, limits): `docs/claude/mcp-postgres.md`
 - Browser checks at 375px, light and dark mode (Playwright MCP server): `docs/claude/mcp-playwright.md`
+- Vercel deployment, preview URLs, and which env vars to set for Production and Preview: `docs/deployment.md`
 
 ## Project status
 
