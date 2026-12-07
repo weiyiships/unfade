@@ -9,6 +9,10 @@ import { parseReplicateEnv, predictionSchema } from "./replicate-provider";
 
 const TOKEN = "r8_test_token_not_real";
 
+function without<T extends object>(value: T, key: keyof T) {
+  return Object.fromEntries(Object.entries(value).filter(([k]) => k !== key));
+}
+
 describe("parseReplicateEnv", () => {
   it("returns the API token", () => {
     expect(parseReplicateEnv({ REPLICATE_API_TOKEN: TOKEN })).toEqual({
@@ -44,8 +48,9 @@ describe("predictionSchema", () => {
   });
 
   it("treats a missing output as null", () => {
-    const { output: _output, ...rest } = starting;
-    expect(predictionSchema.parse(rest).output).toBeNull();
+    expect(
+      predictionSchema.parse(without(starting, "output")).output,
+    ).toBeNull();
   });
 
   it("rejects an unknown status", () => {
@@ -64,7 +69,8 @@ describe("predictionSchema", () => {
   });
 
   it("rejects a prediction without an id", () => {
-    const { id: _id, ...rest } = processing;
-    expect(predictionSchema.safeParse(rest).success).toBe(false);
+    expect(predictionSchema.safeParse(without(processing, "id")).success).toBe(
+      false,
+    );
   });
 });
