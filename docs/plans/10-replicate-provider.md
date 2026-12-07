@@ -117,7 +117,7 @@ export const REPLICATE_MODELS: Record<
 
 ## Review focus
 
-1. **Duplicate paid predictions:** two polls run at the same time, both see step _k_ succeed, and both start step _k+1_. Replicate has no idempotency key. The adapter can't prevent it alone, so #11 must save the new id with a compare-and-set on the old id. I'll write that requirement on #11. Test here: `getStatus` starts the next step exactly once per call, and the returned id names the new prediction.
+1. **Duplicate paid predictions:** two polls run at the same time, both see step _k_ succeed, and both start step _k+1_. Replicate has no idempotency key. The adapter can't prevent it alone. **Revised after review:** a compare-and-set on the old id is too late, because the paid POST has already happened inside `getStatus`. #11 must instead claim a short per-job lease before calling `getStatus`. I'll write that requirement on #11. Test here: `getStatus` starts the next step exactly once per call, and the returned id names the new prediction.
 2. **Temporary errors vs. real failures:** 5xx, 429, and a fetch rejection throw `ProviderError` with `retryable: true` and don't return `failed`. 404 → `failed`.
 3. **Output shape:** string output, array output (use the last item), and `null` output on `succeeded` (→ `failed`, never `succeeded` with no URL).
 4. **Token never leaks:** a missing token gives a clear error, and no error message or `failed` text contains the token or an image URL (CLAUDE.md: don't log image URLs).
@@ -126,7 +126,7 @@ export const REPLICATE_MODELS: Record<
 ## Out of scope
 
 - Model input names and the Real-ESRGAN version are **unverified** until checked with a token (see Follow-ups). The fixture tests check our code against our own fixtures, not Replicate's real behavior.
-- Making the private Blob original reachable by Replicate (a signed URL), copying the output before it expires after 1 hour, and the compare-and-set update: all #11, with #8 and #9.
+- Making the private Blob original reachable by Replicate (a signed URL), copying the output before it expires after 1 hour, and the per-job lease: all #11, with #8 and #9.
 - Gemini adapter: #7.
 - Cancelling the provider prediction on timeout: #11.
 
