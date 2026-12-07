@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ensureVisitorSession,
+  getOwnerFromCookies,
   getRequestOwner,
   VISITOR_COOKIE,
 } from "./request-owner";
@@ -123,5 +124,27 @@ describe("ensureVisitorSession", () => {
     const b = await ensureVisitorSession(requestWith());
 
     expect(a.owner).not.toEqual(b.owner);
+  });
+});
+
+describe("getOwnerFromCookies (#11, Server Components)", () => {
+  const jar = (value?: string) => ({
+    get: (name: string) =>
+      name === VISITOR_COOKIE && value ? { name, value } : undefined,
+  });
+
+  it("returns the visitor named by a valid cookie", async () => {
+    const visitorId = randomUUID();
+    const token = await issueVisitorToken(visitorId, secretBytes);
+
+    expect(await getOwnerFromCookies(jar(token))).toEqual({
+      kind: "visitor",
+      visitorId,
+    });
+  });
+
+  it("returns null without a cookie or with a tampered one", async () => {
+    expect(await getOwnerFromCookies(jar())).toBeNull();
+    expect(await getOwnerFromCookies(jar("not.a.jwt"))).toBeNull();
   });
 });
