@@ -15,6 +15,7 @@ async function createPhoto() {
       fileName: "wedding.png",
       width: 640,
       height: 480,
+      visitorSessionId: "11111111-1111-4111-8111-111111111111",
     })
     .returning();
   return photo;

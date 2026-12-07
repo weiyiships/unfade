@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { PG, pgErrorCode } from "./pg-error";
@@ -11,6 +12,7 @@ const newPhoto = (overrides: Partial<typeof photos.$inferInsert> = {}) => ({
   fileName: "grandma.jpg",
   width: 1200,
   height: 800,
+  visitorSessionId: randomUUID(),
   ...overrides,
 });
 
@@ -23,7 +25,7 @@ async function createUser(email: string) {
 }
 
 describe("photos table", () => {
-  it("stores a visitor photo without a user", async () => {
+  it("stores a visitor photo owned by a visitor session, not a user", async () => {
     const [photo] = await testDb()
       .insert(photos)
       .values(newPhoto())
@@ -31,6 +33,7 @@ describe("photos table", () => {
 
     expect(photo.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(photo.userId).toBeNull();
+    expect(photo.visitorSessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(photo.createdAt).toBeInstanceOf(Date);
     expect(photo).toMatchObject(newPhoto());
   });
@@ -39,7 +42,7 @@ describe("photos table", () => {
     const user = await createUser("owner@example.com");
     const [photo] = await testDb()
       .insert(photos)
-      .values(newPhoto({ userId: user.id }))
+      .values(newPhoto({ userId: user.id, visitorSessionId: null }))
       .returning();
 
     expect(photo.userId).toBe(user.id);
@@ -50,7 +53,12 @@ describe("photos table", () => {
       await pgErrorCode(
         testDb()
           .insert(photos)
-          .values(newPhoto({ userId: "00000000-0000-4000-8000-000000000000" })),
+          .values(
+            newPhoto({
+              userId: "00000000-0000-4000-8000-000000000000",
+              visitorSessionId: null,
+            }),
+          ),
       ),
     ).toBe(PG.foreignKeyViolation);
   });
@@ -69,12 +77,36 @@ describe("photos table", () => {
     const user = await createUser("leaving@example.com");
     await testDb()
       .insert(photos)
-      .values(newPhoto({ userId: user.id }));
+      .values(newPhoto({ userId: user.id, visitorSessionId: null }));
 
     await testDb().delete(users).where(eq(users.id, user.id));
 
     expect(
       await testDb().select().from(photos).where(eq(photos.userId, user.id)),
     ).toEqual([]);
+  });
+
+  describe("exactly one owner (#9)", () => {
+    it("rejects a photo with neither a user nor a visitor session", async () => {
+      expect(
+        await pgErrorCode(
+          testDb()
+            .insert(photos)
+            .values(newPhoto({ visitorSessionId: null })),
+        ),
+      ).toBe(PG.checkViolation);
+    });
+
+    it("rejects a photo owned by both a user and a visitor session", async () => {
+      const user = await createUser("both@example.com");
+
+      expect(
+        await pgErrorCode(
+          testDb()
+            .insert(photos)
+            .values(newPhoto({ userId: user.id })),
+        ),
+      ).toBe(PG.checkViolation);
+    });
   });
 });
