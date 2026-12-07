@@ -11,7 +11,8 @@ import type { ProviderName } from "@/lib/restoration/provider-names";
 import type { RestorationProvider } from "@/lib/restoration/types";
 import type { ImageStore } from "@/lib/storage/image-store";
 import type { RestorationOptionsInput } from "@/lib/validation/restoration-options";
-import { type JobResult, toView } from "./restoration-view";
+import type { RateLimitResult } from "@/lib/db/rate-limits";
+import { type StartResult, toView } from "./restoration-view";
 import { USER_MESSAGES } from "./user-messages";
 
 /**
@@ -28,11 +29,26 @@ export async function startRestoration(input: {
   owner: Owner;
   photoId: string;
   options: RestorationOptionsInput;
+  /**
+   * Takes a slot from the caller's rate limit (FR-2, #19). Runs only for an
+   * owned photo, and before any row or provider call, so neither invalid
+   * requests nor refused ones cost anything.
+   */
+  checkLimit: () => Promise<RateLimitResult>;
   now?: Date;
-}): Promise<JobResult> {
+}): Promise<StartResult> {
   const { db } = input;
   const photo = await findOwnedPhoto(db, input.photoId, input.owner);
   if (!photo) return { ok: false, code: "not_found" };
+
+  const limit = await input.checkLimit();
+  if (!limit.ok) {
+    return {
+      ok: false,
+      code: "rate_limited",
+      retryAfterSeconds: limit.retryAfterSeconds,
+    };
+  }
 
   const queued = await insertQueuedRestoration(db, {
     photoId: photo.id,
