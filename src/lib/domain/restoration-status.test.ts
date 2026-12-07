@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { transition } from "./restoration-status";
+import {
+  hasTimedOut,
+  isTerminal,
+  RESTORATION_TIMEOUT_MS,
+  transition,
+} from "./restoration-status";
 
 describe("transition", () => {
   it.each([
@@ -36,5 +41,35 @@ describe("transition", () => {
       ok: true,
       status: "queued",
     });
+  });
+});
+
+describe("isTerminal", () => {
+  it.each([
+    ["queued", false],
+    ["processing", false],
+    ["succeeded", true],
+    ["failed", true],
+  ] as const)("%s → %s", (status, terminal) => {
+    expect(isTerminal(status)).toBe(terminal);
+  });
+});
+
+describe("hasTimedOut (FR-2 timeout)", () => {
+  const createdAt = new Date("2026-12-07T12:00:00.000Z");
+  const after = (ms: number) => new Date(createdAt.getTime() + ms);
+
+  it("gives a job 10 minutes, well inside Replicate's 1-hour output expiry", () => {
+    expect(RESTORATION_TIMEOUT_MS).toBe(10 * 60 * 1000);
+  });
+
+  it("is not timed out up to the limit", () => {
+    expect(hasTimedOut(createdAt, after(RESTORATION_TIMEOUT_MS))).toBe(false);
+  });
+
+  it("is timed out after the limit", () => {
+    expect(hasTimedOut(createdAt, after(RESTORATION_TIMEOUT_MS + 1))).toBe(
+      true,
+    );
   });
 });
