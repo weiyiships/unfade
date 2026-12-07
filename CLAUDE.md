@@ -70,7 +70,7 @@ These follow from the PRD and from platform limits. Change one only by updating 
 
 ## Coding conventions
 
-- TypeScript strict. No `any`, `@ts-ignore`, non-null `!` on external data, or `console.log` (use the logger in `src/lib/log.ts`).
+- TypeScript strict. No `any`, `@ts-ignore`, non-null `!` on external data, or `console.log` (use the logger in `src/lib/log.ts`). Every route path that returns a 500 calls `logError(event, error)`, which writes the error's name, its cause's name, and its code (e.g. Postgres `42P01`), never the message or stack: Drizzle messages include query parameters. New events are added to `LogEvent`.
 - Validate every external input (request bodies, params, provider responses, env) with Zod at the boundary. Share schemas between client and server from `src/lib/validation`.
 - Files and folders in kebab-case; React components in PascalCase; named exports only (except Next.js route files).
 - Server Components by default; add `"use client"` only for interactive pieces (upload dropzone, comparison slider, polling).
