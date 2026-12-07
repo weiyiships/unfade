@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import { describe, expect, it } from "vitest";
@@ -15,6 +16,7 @@ async function createPhoto() {
   const [photo] = await testDb()
     .insert(photos)
     .values({
+      visitorSessionId: randomUUID(),
       originalUrl: "https://blob.example/originals/portrait.png",
       fileName: "portrait.png",
       width: 800,
