@@ -12,9 +12,10 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
+    setupFiles: ["./src/test/setup-dom.ts"],
     coverage: {
       provider: "v8",
-      include: ["src/lib/**"],
+      include: ["src/lib/**", "src/components/**"],
       thresholds: { lines: 70 },
     },
   },
