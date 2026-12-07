@@ -21,12 +21,9 @@ const UPSCALE_CHOICES: readonly { value: UpscaleChoice; label: string }[] = [
   { value: "4", label: "4x" },
 ];
 
-// Mirrors the schema defaults: general restoration is on unless turned off.
-const FLAG_DEFAULTS: Record<Flag, boolean> = {
-  restore: true,
-  faces: false,
-  colorize: false,
-};
+// Taken from the schema so the picker can't drift from it: general
+// restoration is on unless turned off (FR-2).
+const FLAG_DEFAULTS: Record<Flag, boolean> = restorationOptionsSchema.parse({});
 
 function withUpscale(
   value: RestorationOptionsInput,
