@@ -120,7 +120,7 @@ describe("AuthForm (signup)", () => {
   });
 
   it("disables the button while sending", async () => {
-    let finish = (_: Response) => {};
+    let finish: (response: Response) => void = () => {};
     server(new Promise<Response>((resolve) => (finish = resolve)));
     const user = userEvent.setup();
     render(<AuthForm mode="signup" />);
