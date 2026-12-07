@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeProvider } from "./fake-provider";
 import type { RestorationJob } from "./types";
 
@@ -37,6 +37,43 @@ describe("FakeProvider", () => {
   it("reports failed for an unknown job id", async () => {
     expect(await new FakeProvider().getStatus("nope")).toMatchObject({
       status: "failed",
+    });
+  });
+
+  describe("across instances (#29)", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("polls a job started on another instance to succeeded", async () => {
+      const id = await new FakeProvider().start(job);
+      const poller = new FakeProvider();
+
+      expect(await poller.getStatus(id)).toEqual({ status: "processing" });
+      vi.advanceTimersByTime(60_000);
+      expect(await new FakeProvider().getStatus(id)).toEqual({
+        status: "succeeded",
+        outputUrl: "https://fake.provider.test/fake-r1.png",
+      });
+    });
+
+    it("keeps the failure mode when polled on another instance", async () => {
+      const id = await new FakeProvider({ fail: true }).start(job);
+      vi.advanceTimersByTime(60_000);
+      expect(await new FakeProvider().getStatus(id)).toEqual({
+        status: "failed",
+        error: "Fake failure",
+      });
+    });
+
+    it("gives the same answer to repeated polls at the same time", async () => {
+      const id = await new FakeProvider().start(job);
+      const poller = new FakeProvider();
+      expect(await poller.getStatus(id)).toEqual(await poller.getStatus(id));
     });
   });
 });
