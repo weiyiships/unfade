@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  loginLimitMessage,
   RATE_LIMITS,
   restorationLimitMessage,
   retryAfterSeconds,
@@ -52,5 +53,16 @@ describe("restorationLimitMessage", () => {
       "You've reached the limit of 10 restorations an hour. Try again in 1 minute.",
     );
     expect(restorationLimitMessage(61)).toContain("2 minutes");
+  });
+});
+
+describe("loginLimitMessage", () => {
+  it("says to wait, without saying whether the account exists", () => {
+    expect(loginLimitMessage(5 * 60)).toBe(
+      "Too many login attempts. Try again in 5 minutes.",
+    );
+    expect(loginLimitMessage(30)).toBe(
+      "Too many login attempts. Try again in 1 minute.",
+    );
   });
 });
