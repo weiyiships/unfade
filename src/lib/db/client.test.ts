@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { createDb, parseDbEnv } from "./client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDb, getDb, parseDbEnv } from "./client";
+import { startTestDatabase, stopTestDatabase } from "./test-driver";
 
 const NEON_URL =
   "postgresql://unfade:secret@ep-quiet-sun-123456.us-east-2.aws.neon.tech/unfade?sslmode=require";
@@ -50,5 +51,29 @@ describe("createDb", () => {
     expect(db.query.users).toBeDefined();
     expect(db.query.photos).toBeDefined();
     expect(db.query.restorations).toBeDefined();
+  });
+});
+
+describe("getDb", () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await stopTestDatabase();
+  });
+
+  it("returns the in-memory test database when DATABASE_DRIVER=pglite", async () => {
+    vi.stubEnv("DATABASE_DRIVER", "pglite");
+    const testDb = await startTestDatabase();
+
+    expect(getDb()).toBe(testDb);
+  });
+
+  it("refuses the test database on Vercel, even if it was started", async () => {
+    vi.stubEnv("DATABASE_DRIVER", "pglite");
+    await startTestDatabase();
+    vi.stubEnv("VERCEL", "1");
+
+    expect(() => getDb()).toThrow(
+      "DATABASE_DRIVER=pglite is for local and CI tests only",
+    );
   });
 });
