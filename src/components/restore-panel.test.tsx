@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RestorationView } from "@/lib/restoration-jobs/restoration-view";
+import { expectNoAxeViolations } from "@/test/axe";
 import { RestorePanel } from "./restore-panel";
 import { POLL_INTERVAL_MS } from "./use-restoration-job";
 
@@ -56,9 +57,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const ORIGINAL_URL = `/api/photos/${PHOTO_ID}/image`;
+
 function setup() {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-  const utils = render(<RestorePanel photoId={PHOTO_ID} />);
+  const utils = render(
+    <RestorePanel photoId={PHOTO_ID} originalImageUrl={ORIGINAL_URL} />,
+  );
   return { user, ...utils };
 }
 
@@ -273,5 +278,119 @@ describe("RestorePanel", () => {
     await tick(POLL_INTERVAL_MS * 3);
 
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("RestorePanel comparison (#13)", () => {
+  const slider = () =>
+    screen.queryByRole("slider", { name: "Compare before and after" });
+  const restoredImage = () =>
+    screen.getByRole("img", { name: "Restored photo" });
+
+  /** Restores once with the default options and waits for the comparison. */
+  async function restoredOnce(extra: { post?: Reply[]; get?: Reply[] } = {}) {
+    const script = {
+      post: [ok(view("r1", "processing"), 201), ...(extra.post ?? [])],
+      get: [ok(view("r1", "succeeded")), ...(extra.get ?? [])],
+    };
+    const { calls } = server(script);
+    const utils = setup();
+    await utils.user.click(restoreButton());
+    await tick();
+    await screen.findByRole("slider", { name: "Compare before and after" });
+    return { calls, ...utils };
+  }
+
+  it("shows the original on its own before there's a result", () => {
+    server({});
+    setup();
+
+    expect(screen.getByRole("img", { name: "Original photo" })).toHaveAttribute(
+      "src",
+      ORIGINAL_URL,
+    );
+    expect(
+      screen.queryByRole("img", { name: "Restored photo" }),
+    ).not.toBeInTheDocument();
+    expect(slider()).not.toBeInTheDocument();
+  });
+
+  it("compares the original with the result once it's ready", async () => {
+    await restoredOnce();
+
+    expect(slider()).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Original photo" })).toHaveAttribute(
+      "src",
+      ORIGINAL_URL,
+    );
+    expect(restoredImage()).toHaveAttribute(
+      "src",
+      "/api/restorations/r1/image",
+    );
+  });
+
+  it("reruns with new options from the comparison and keeps the old result until the new one is ready", async () => {
+    const { calls, user } = await restoredOnce({
+      post: [ok(view("r2", "processing"), 201)],
+      get: [ok(view("r2", "processing")), ok(view("r2", "succeeded"))],
+    });
+
+    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    await user.click(restoreButton());
+
+    const posts = calls.filter((call) => call.method === "POST");
+    expect(posts[1].body).toEqual({
+      photoId: PHOTO_ID,
+      options: { restore: true, faces: false, colorize: true },
+    });
+    // Still comparing against the first result while the rerun runs.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /restoring with your new options/i,
+    );
+    expect(slider()).toBeInTheDocument();
+    expect(restoredImage()).toHaveAttribute(
+      "src",
+      "/api/restorations/r1/image",
+    );
+
+    await tick();
+    expect(restoredImage()).toHaveAttribute(
+      "src",
+      "/api/restorations/r1/image",
+    );
+    await tick();
+
+    expect(restoredImage()).toHaveAttribute(
+      "src",
+      "/api/restorations/r2/image",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(/ready/i);
+  });
+
+  it("keeps the previous comparison when a rerun fails, with the error and Try again", async () => {
+    const { user } = await restoredOnce({
+      post: [ok(view("r2", "processing"), 201)],
+      get: [ok(view("r2", "failed", { error: "The restoration failed." }))],
+    });
+
+    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    await user.click(restoreButton());
+    await tick();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The restoration failed.",
+    );
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(slider()).toBeInTheDocument();
+    expect(restoredImage()).toHaveAttribute(
+      "src",
+      "/api/restorations/r1/image",
+    );
+  });
+
+  it("has no axe violations with the comparison showing", async () => {
+    const { container } = await restoredOnce();
+
+    await expectNoAxeViolations(container);
   });
 });

@@ -6,6 +6,7 @@ import {
   type RestorationOptionsInput,
   restorationOptionsSchema,
 } from "@/lib/validation/restoration-options";
+import { CompareImages } from "./compare-images";
 import { RestorationOptionsPicker } from "./restoration-options-picker";
 import { type JobState, useRestorationJob } from "./use-restoration-job";
 
@@ -16,12 +17,22 @@ const PROGRESS: Record<JobState["phase"], string> = {
   succeeded: "Your restored photo is ready.",
   failed: "",
 };
+const RERUN_PROGRESS = "Restoring with your new options…";
 
 /**
  * Restore an uploaded photo: choose options, start the job, follow its
- * progress, retry on failure, and see the result (FR-2, FR-3).
+ * progress, retry on failure (FR-2, FR-3), and compare the result with the
+ * original (FR-4). After a result, the options stay right here so a rerun
+ * with different options starts from the comparison; the last result stays
+ * on screen until the new one is ready, and after a failed rerun.
  */
-export function RestorePanel({ photoId }: { photoId: string }) {
+export function RestorePanel({
+  photoId,
+  originalImageUrl,
+}: {
+  photoId: string;
+  originalImageUrl: string;
+}) {
   const headingId = useId();
   const [options, setOptions] = useState<RestorationOptionsInput>({});
   const [parsed, setParsed] = useState<RestorationOptions | null>(() =>
@@ -34,6 +45,13 @@ export function RestorePanel({ photoId }: { photoId: string }) {
   const { state, start } = useRestorationJob(photoId);
   const busy = state.phase === "starting" || state.phase === "running";
 
+  // The latest successful result. It survives a rerun and a failed rerun, so
+  // there's always something to compare against once one restore worked.
+  const [shownResult, setShownResult] = useState<string | null>(null);
+  const latest =
+    state.phase === "succeeded" ? state.restoration.resultImageUrl : null;
+  if (latest && latest !== shownResult) setShownResult(latest);
+
   function restore(chosen: RestorationOptions) {
     setLastOptions(chosen);
     void start(chosen);
@@ -44,6 +62,22 @@ export function RestorePanel({ photoId }: { photoId: string }) {
       <h2 id={headingId} className="text-lg font-semibold">
         Restore this photo
       </h2>
+
+      {shownResult ? (
+        <CompareImages
+          originalSrc={originalImageUrl}
+          restoredSrc={shownResult}
+        />
+      ) : (
+        // A plain img, not next/image: the optimizer would fetch the image
+        // server-side without the owner's cookie and get a 404.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={originalImageUrl}
+          alt="Original photo"
+          className="h-auto w-full rounded-lg"
+        />
+      )}
 
       <RestorationOptionsPicker
         value={options}
@@ -64,7 +98,7 @@ export function RestorePanel({ photoId }: { photoId: string }) {
       </button>
 
       <p role="status" aria-live="polite" className="text-sm">
-        {PROGRESS[state.phase]}
+        {busy && shownResult ? RERUN_PROGRESS : PROGRESS[state.phase]}
       </p>
 
       {state.phase === "failed" && (
@@ -83,17 +117,6 @@ export function RestorePanel({ photoId }: { photoId: string }) {
             </button>
           )}
         </div>
-      )}
-
-      {state.phase === "succeeded" && state.restoration.resultImageUrl && (
-        // A plain img, not next/image: the optimizer would fetch the image
-        // server-side without the owner's cookie and get a 404.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={state.restoration.resultImageUrl}
-          alt="Restored photo"
-          className="h-auto w-full rounded-lg"
-        />
       )}
     </section>
   );
