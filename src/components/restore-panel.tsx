@@ -7,6 +7,7 @@ import {
   restorationOptionsSchema,
 } from "@/lib/validation/restoration-options";
 import { CompareImages } from "./compare-images";
+import { DownloadRestoredPhoto } from "./download-restored-photo";
 import { RestorationOptionsPicker } from "./restoration-options-picker";
 import { type JobState, useRestorationJob } from "./use-restoration-job";
 
@@ -46,11 +47,17 @@ export function RestorePanel({
   const busy = state.phase === "starting" || state.phase === "running";
 
   // The latest successful result. It survives a rerun and a failed rerun, so
-  // there's always something to compare against once one restore worked.
-  const [shownResult, setShownResult] = useState<string | null>(null);
+  // there's always something to compare against (and to download) once one
+  // restore worked.
+  const [shownResult, setShownResult] = useState<{
+    id: string;
+    imageUrl: string;
+  } | null>(null);
   const latest =
-    state.phase === "succeeded" ? state.restoration.resultImageUrl : null;
-  if (latest && latest !== shownResult) setShownResult(latest);
+    state.phase === "succeeded" && state.restoration.resultImageUrl
+      ? { id: state.restoration.id, imageUrl: state.restoration.resultImageUrl }
+      : null;
+  if (latest && latest.id !== shownResult?.id) setShownResult(latest);
 
   function restore(chosen: RestorationOptions) {
     setLastOptions(chosen);
@@ -64,10 +71,13 @@ export function RestorePanel({
       </h2>
 
       {shownResult ? (
-        <CompareImages
-          originalSrc={originalImageUrl}
-          restoredSrc={shownResult}
-        />
+        <>
+          <CompareImages
+            originalSrc={originalImageUrl}
+            restoredSrc={shownResult.imageUrl}
+          />
+          <DownloadRestoredPhoto restorationId={shownResult.id} />
+        </>
       ) : (
         // A plain img, not next/image: the optimizer would fetch the image
         // server-side without the owner's cookie and get a 404.
