@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -153,6 +154,21 @@ describe("/restorations/[id]", () => {
         redirectTo(`/photos/${photo.id}`),
       );
     }
+  });
+
+  it("says when the stored options can't be read, and still compares", async () => {
+    const user = await newUser();
+    cookieJar[USER_COOKIE] = user.cookie;
+    const { restoration } = await createRestoration(user.owner);
+    await testDb()
+      .update(restorations)
+      .set({ optionsJson: { sharpen: true } as never })
+      .where(eq(restorations.id, restoration.id));
+
+    const html = renderToStaticMarkup(await page(restoration.id));
+
+    expect(html).toContain("Options unavailable");
+    expect(html).toContain(`/api/restorations/${restoration.id}/image`);
   });
 
   it("lets a visitor open their own restoration", async () => {

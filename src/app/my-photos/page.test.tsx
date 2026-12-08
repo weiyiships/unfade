@@ -116,6 +116,7 @@ describe("/my-photos", () => {
 
     expect(html).toContain(`src="/api/restorations/${restoration.id}/image"`);
     expect(html).toContain('loading="lazy"');
+    expect(html).toContain('alt=""');
     expect(html).toContain('width="800"');
     expect(html).toContain('height="600"');
     expect(html).toContain("General restoration");
