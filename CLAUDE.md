@@ -23,7 +23,7 @@ Product requirements (imported so they are always in context):
 
 ## Project status
 
-The repo is at milestone 1 (setup): there is no application code yet. The commands below are the target `package.json` scripts. Create them during setup, and do not claim a command passed until it exists and you have run it.
+The P0 build (PRD milestone 3) is under way: upload, restore, compare, download, auth, and history are merged. Every command below is a real `package.json` script. Don't claim a command passed until you have run it in this session.
 
 ## Commands
 
@@ -34,9 +34,11 @@ npm run lint           # ESLint
 npm run format:check   # Prettier check (npm run format to fix)
 npm run typecheck      # tsc --noEmit
 npm test               # Vitest unit tests
+npm run test:coverage  # unit tests with coverage; fails below 70% of lines (what CI runs)
 npx vitest run src/lib/domain/restoration-options.test.ts   # one test file
 npx vitest run -t "orders options"                          # tests by name
-npm run test:e2e       # Playwright (uses the fake restoration provider)
+npm run test:e2e       # Playwright at 375px against the dev server on :3100, fake provider and image store
+npx playwright install chromium                             # once, before the first test:e2e
 npm run db:generate    # drizzle-kit generate (new migration from schema)
 npm run db:migrate     # apply migrations to DATABASE_URL
 npm run db:check       # fail if schema.ts and drizzle/ migrations disagree (runs in CI)
