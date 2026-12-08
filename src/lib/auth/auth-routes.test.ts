@@ -13,6 +13,8 @@ import {
 
 const testDb = setupTestDb();
 
+const BCRYPT_TEST_TIMEOUT = 30_000;
+
 vi.mock("@/lib/db/client", () => ({ getDb: () => testDb() }));
 
 beforeEach(() => {
@@ -124,7 +126,12 @@ describe("POST /api/auth/signup", () => {
   });
 });
 
-describe("POST /api/auth/login", () => {
+// Each login test runs several real cost-12 bcrypt operations (an account's
+// hash, then up to 5 compares). bcryptjs is pure JS, so under a full
+// parallel `npm test` they can take over Vitest's 5-second default (#54). A
+// timed-out test keeps running in the background and breaks the next one,
+// so these get their own budget. BCRYPT_COST stays 12.
+describe("POST /api/auth/login", { timeout: BCRYPT_TEST_TIMEOUT }, () => {
   async function account() {
     const email = freshEmail();
     await signUpAs({ name: "Ada", email, password: "correct horse" });
