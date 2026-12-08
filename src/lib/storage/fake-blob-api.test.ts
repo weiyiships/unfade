@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import {
   generateClientTokenFromReadWriteToken,
   put,
@@ -14,7 +16,6 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
 });
 
 const newPathname = () => `originals/${randomUUID()}.jpg`;
@@ -98,25 +99,48 @@ describe("handleFakeBlobPut", () => {
     });
   });
 
-  it("works with the real @vercel/blob client", async () => {
+  it("works with the real @vercel/blob client over HTTP", async () => {
+    // In Node the client sends with undici, not globalThis.fetch, so it
+    // talks to a real local server that runs this handler.
     const store = new FakeImageStore();
-    vi.stubEnv("VERCEL_BLOB_API_URL", API);
-    vi.stubGlobal(
-      "fetch",
-      async (input: RequestInfo | URL, init?: RequestInit) =>
-        (await send(new Request(input, init), store)).response,
-    );
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(req.headers)) {
+        if (typeof value === "string") headers.set(key, value);
+      }
+      const { response } = await send(
+        new Request(`http://localhost${req.url}`, {
+          method: req.method,
+          headers,
+          body: Buffer.concat(chunks),
+        }),
+        store,
+      );
+      res.writeHead(response.status, {
+        "content-type": "application/json",
+      });
+      res.end(await response.text());
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const { port } = server.address() as AddressInfo;
+    vi.stubEnv("VERCEL_BLOB_API_URL", `http://localhost:${port}/api/test/blob`);
     const pathname = newPathname();
 
-    const result = await put(pathname, new Blob([JPEG]), {
-      access: "private",
-      token: await clientToken(pathname),
-      contentType: "image/jpeg",
-    });
+    try {
+      const result = await put(pathname, new Blob([JPEG]), {
+        access: "private",
+        token: await clientToken(pathname),
+        contentType: "image/jpeg",
+      });
 
-    expect(result.pathname).toBe(pathname);
-    expect(result.contentType).toBe("image/jpeg");
-    expect((await store.stat(pathname))?.size).toBe(JPEG.byteLength);
+      expect(result.pathname).toBe(pathname);
+      expect(result.contentType).toBe("image/jpeg");
+      expect((await store.stat(pathname))?.size).toBe(JPEG.byteLength);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it.each([
