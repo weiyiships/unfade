@@ -1,6 +1,6 @@
 "use client";
 
-import { type UIEvent, useId, useRef, useState } from "react";
+import { type UIEvent, useEffect, useId, useRef, useState } from "react";
 
 export const ZOOM_LEVELS = [1, 2, 4] as const;
 export type CompareMode = "slider" | "side-by-side";
@@ -50,6 +50,21 @@ export function CompareImages({
   const beforeId = useId();
   const afterId = useId();
   const columns = useRef<Array<HTMLDivElement | null>>([null, null]);
+  const sliderFrame = useRef<HTMLDivElement | null>(null);
+  // Read inside the zoom effect without re-running it on every slider move,
+  // which would make the photo jump while dragging.
+  const positionRef = useRef(position);
+  positionRef.current = position;
+
+  // When zoom changes in slider view, scroll so the divider is centered;
+  // otherwise a zoomed frame starts at the left edge with the divider (and the
+  // restored side) out of view.
+  useEffect(() => {
+    const frame = sliderFrame.current;
+    if (mode !== "slider" || !frame) return;
+    const dividerX = (frame.scrollWidth * positionRef.current) / 100;
+    frame.scrollLeft = Math.max(0, dividerX - frame.clientWidth / 2);
+  }, [zoom, mode]);
 
   // Keep the two side-by-side frames showing the same part of the photo.
   function syncScroll(from: number) {
@@ -121,7 +136,7 @@ export function CompareImages({
 
       {mode === "slider" ? (
         <>
-          <div {...frameProps(zoomed, "Before and after")}>
+          <div {...frameProps(zoomed, "Before and after")} ref={sliderFrame}>
             <div
               data-testid="zoom-layer"
               className="relative"
@@ -161,7 +176,7 @@ export function CompareImages({
             aria-label="Compare before and after"
             aria-valuetext={`${position}% original, ${100 - position}% restored`}
             onChange={(event) => setPosition(Number(event.target.value))}
-            className="accent-foreground min-h-11 w-full touch-pan-y"
+            className="accent-foreground focus-visible:outline-foreground min-h-11 w-full touch-pan-y rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
           />
         </>
       ) : (
