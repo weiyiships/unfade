@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoAxeViolations } from "@/test/axe";
 import { DeleteRestorationButton } from "./delete-restoration-button";
+import { DeletionStatusProvider } from "./deletion-status";
 
 const refresh = vi.fn();
 const push = vi.fn();
@@ -77,6 +78,45 @@ describe("DeleteRestorationButton", () => {
       method: "DELETE",
     });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("moves focus to the page heading and announces the delete, so focus isn't lost with the entry", async () => {
+    const user = userEvent.setup();
+    render(
+      <DeletionStatusProvider focusTargetId="page-heading">
+        <h1 id="page-heading" tabIndex={-1}>
+          My photos
+        </h1>
+        <DeleteRestorationButton restorationId={ID} label={LABEL} />
+      </DeletionStatusProvider>,
+    );
+
+    await user.click(startButton());
+    await user.click(confirmButton());
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("heading", { name: "My photos" })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Photo deleted.");
+  });
+
+  it("announces nothing before a delete finishes, or when it fails", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
+    const user = userEvent.setup();
+    render(
+      <DeletionStatusProvider focusTargetId="page-heading">
+        <h1 id="page-heading" tabIndex={-1}>
+          My photos
+        </h1>
+        <DeleteRestorationButton restorationId={ID} label={LABEL} />
+      </DeletionStatusProvider>,
+    );
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+    await user.click(startButton());
+    await user.click(confirmButton());
+
+    await screen.findByRole("alert");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("goes to redirectTo instead of refreshing when given", async () => {
@@ -156,10 +196,13 @@ describe("DeleteRestorationButton", () => {
     const user = userEvent.setup();
     renderButton();
     expect(startButton()).toHaveClass("min-h-11");
+    // Not stretched to the width of its flex-column parent.
+    expect(startButton()).toHaveClass("self-start");
 
     await user.click(startButton());
 
     expect(confirmButton()).toHaveClass("min-h-11");
+    expect(screen.getByRole("group")).toHaveClass("self-start");
     expect(cancelButton()).toHaveClass("min-h-11");
   });
 

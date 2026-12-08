@@ -171,6 +171,16 @@ describe("/my-photos", () => {
     expect(html.indexOf("</a>")).toBeLessThan(button);
   });
 
+  it("has a focusable heading and a status region for after a delete", async () => {
+    const userId = await logIn();
+    await restoredPhoto({ kind: "user", userId }, new Date());
+
+    const html = renderToStaticMarkup(await MyPhotosPage());
+
+    expect(html).toMatch(/<h1[^>]*id="my-photos-heading"[^>]*tabindex="-1"/i);
+    expect(html).toContain('role="status"');
+  });
+
   it("shows an empty state that links to the uploader", async () => {
     await logIn();
 
