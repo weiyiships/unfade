@@ -1,0 +1,74 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { RestorationSummary } from "@/components/restoration-summary";
+import { getDb } from "@/lib/db/client";
+import { listUserRestorations } from "@/lib/db/history";
+import { getOwnerFromCookies } from "@/lib/session/request-owner";
+
+export const metadata: Metadata = {
+  title: "My photos · Unfade",
+  // Private pages: keep them out of search results.
+  robots: { index: false, follow: false },
+};
+
+const focusRing =
+  "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2";
+
+/**
+ * A logged-in user's past restorations, newest first (FR-6, #16). Visitors
+ * have no history, so they and people with no session go to log in.
+ */
+export default async function MyPhotosPage() {
+  const owner = await getOwnerFromCookies(await cookies());
+  if (owner?.kind !== "user") redirect("/login");
+  const entries = await listUserRestorations(getDb(), owner.userId);
+
+  return (
+    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 sm:p-8">
+      <h1 className="text-2xl font-semibold">My photos</h1>
+
+      {entries.length === 0 ? (
+        <div className="flex flex-col items-start gap-3">
+          <p>No restored photos yet.</p>
+          <Link
+            href="/"
+            className={`bg-foreground text-background flex min-h-11 items-center rounded-lg px-4 font-medium ${focusRing}`}
+          >
+            Restore a photo
+          </Link>
+        </div>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <Link
+                href={`/restorations/${entry.id}`}
+                className={`border-foreground/15 hover:bg-foreground/5 flex items-center gap-4 rounded-lg border p-3 ${focusRing}`}
+              >
+                {/* A plain img, not next/image: the optimizer would fetch the
+                    image server-side without the owner's cookie and get a 404.
+                    Full-size image shrunk by CSS, loaded only near the viewport. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`/api/restorations/${entry.id}/image`}
+                  alt="Restored photo"
+                  loading="lazy"
+                  decoding="async"
+                  width={entry.width}
+                  height={entry.height}
+                  className="bg-foreground/5 size-20 shrink-0 rounded-md object-cover"
+                />
+                <RestorationSummary
+                  options={entry.options}
+                  createdAt={entry.createdAt}
+                />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+    </main>
+  );
+}

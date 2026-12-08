@@ -121,7 +121,7 @@ describe("/my-photos", () => {
     expect(html).toContain("General restoration");
     expect(html).toContain("Face enhancement");
     expect(html).toContain("Upscaling 2×");
-    expect(html).toContain('datetime="2026-11-20T12:00:00.000Z"');
+    expect(html).toContain('dateTime="2026-11-20T12:00:00.000Z"');
     expect(html).toContain("Nov 20, 2026");
   });
 
