@@ -10,7 +10,8 @@ export type LogEvent =
   | "restorations.start"
   | "restorations.poll"
   | "images.photo"
-  | "images.restoration";
+  | "images.restoration"
+  | "downloads.restoration";
 
 // Names and codes are written only if they look like identifiers, so nothing
 // shaped like an email, URL, or file name can get through.
