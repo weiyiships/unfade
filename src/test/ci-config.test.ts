@@ -116,3 +116,13 @@ describe("Playwright e2e servers (#20)", () => {
     expect(String(projects[0]?.testIgnore)).toContain("provider-failure");
   });
 });
+
+describe("Next.js config (#20)", () => {
+  it("never ships the e2e-only PGlite database in production functions", async () => {
+    const { default: config } = await import("../../next.config");
+
+    expect(config.outputFileTracingExcludes?.["*"]).toContain(
+      "node_modules/@electric-sql/pglite/**",
+    );
+  });
+});
