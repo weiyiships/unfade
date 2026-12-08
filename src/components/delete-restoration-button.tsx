@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useAnnounceDeleted } from "./deletion-status";
 
 type Step = "idle" | "confirming" | "deleting" | "failed";
 
@@ -12,7 +13,8 @@ const button =
  * Deletes a restoration after an inline confirm step (FR-6, #17). The first
  * press only asks; the request goes out from "Yes, delete". A 404 means it's
  * already gone, so it counts as deleted. Afterwards it goes to `redirectTo`,
- * or refreshes the current page.
+ * or refreshes the current page and, inside a `DeletionStatusProvider`,
+ * moves focus and announces the delete.
  */
 export function DeleteRestorationButton({
   restorationId,
@@ -25,6 +27,7 @@ export function DeleteRestorationButton({
   redirectTo?: string;
 }) {
   const router = useRouter();
+  const announceDeleted = useAnnounceDeleted();
   const [step, setStep] = useState<Step>("idle");
   const startRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -57,8 +60,13 @@ export function DeleteRestorationButton({
       setStep("failed");
       return;
     }
-    if (redirectTo) router.push(redirectTo);
-    else router.refresh();
+    if (redirectTo) {
+      router.push(redirectTo);
+      return;
+    }
+    // Move focus before the refresh removes this entry and its button.
+    announceDeleted?.();
+    router.refresh();
   }
 
   if (step === "idle") {
@@ -68,7 +76,7 @@ export function DeleteRestorationButton({
         type="button"
         aria-label={`Delete ${label}`}
         onClick={() => goTo("confirming")}
-        className={`${button} border-foreground/30 shrink-0 border`}
+        className={`${button} border-foreground/30 self-start border`}
       >
         Delete
       </button>
@@ -81,7 +89,7 @@ export function DeleteRestorationButton({
     <div
       role="group"
       aria-labelledby={questionId}
-      className="flex flex-col gap-2 text-sm"
+      className="flex flex-col gap-2 self-start text-sm"
     >
       <p id={questionId}>
         Delete this restored photo? This can&apos;t be undone.

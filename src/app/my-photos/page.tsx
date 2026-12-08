@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DeleteRestorationButton } from "@/components/delete-restoration-button";
+import { DeletionStatusProvider } from "@/components/deletion-status";
 import {
   formatRestorationDate,
   RestorationSummary,
@@ -31,57 +32,68 @@ export default async function MyPhotosPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 sm:p-8">
-      <h1 className="text-2xl font-semibold">My photos</h1>
+      {/* Focusable, so a delete can move focus here when its entry goes. */}
+      <h1
+        id="my-photos-heading"
+        tabIndex={-1}
+        className="text-2xl font-semibold focus:outline-none"
+      >
+        My photos
+      </h1>
 
-      {entries.length === 0 ? (
-        <div className="flex flex-col items-start gap-3">
-          <p>No restored photos yet.</p>
-          <Link
-            href="/"
-            className={`bg-foreground text-background flex min-h-11 items-center rounded-lg px-4 font-medium ${focusRing}`}
-          >
-            Restore a photo
-          </Link>
-        </div>
-      ) : (
-        <ol className="flex flex-col gap-3">
-          {entries.map((entry) => (
-            <li
-              key={entry.id}
-              className="border-foreground/15 flex flex-col gap-3 rounded-lg border p-3"
+      {/* Around both branches: deleting the last entry shows the empty
+          state, and the announcement must survive that. */}
+      <DeletionStatusProvider focusTargetId="my-photos-heading">
+        {entries.length === 0 ? (
+          <div className="flex flex-col items-start gap-3">
+            <p>No restored photos yet.</p>
+            <Link
+              href="/"
+              className={`bg-foreground text-background flex min-h-11 items-center rounded-lg px-4 font-medium ${focusRing}`}
             >
-              <Link
-                href={`/restorations/${entry.id}`}
-                className={`hover:bg-foreground/5 -m-1 flex items-center gap-4 rounded-md p-1 ${focusRing}`}
+              Restore a photo
+            </Link>
+          </div>
+        ) : (
+          <ol className="flex flex-col gap-3">
+            {entries.map((entry) => (
+              <li
+                key={entry.id}
+                className="border-foreground/15 flex flex-col gap-3 rounded-lg border p-3"
               >
-                {/* A plain img, not next/image: the optimizer would fetch the
+                <Link
+                  href={`/restorations/${entry.id}`}
+                  className={`hover:bg-foreground/5 -m-1 flex items-center gap-4 rounded-md p-1 ${focusRing}`}
+                >
+                  {/* A plain img, not next/image: the optimizer would fetch the
                     image server-side without the owner's cookie and get a 404.
                     Full-size image shrunk by CSS, loaded only near the viewport. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`/api/restorations/${entry.id}/image`}
-                  // Decorative: the link's text already names the options and date.
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  width={entry.width}
-                  height={entry.height}
-                  className="bg-foreground/5 size-20 shrink-0 rounded-md object-cover"
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/restorations/${entry.id}/image`}
+                    // Decorative: the link's text already names the options and date.
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    width={entry.width}
+                    height={entry.height}
+                    className="bg-foreground/5 size-20 shrink-0 rounded-md object-cover"
+                  />
+                  <RestorationSummary
+                    options={entry.options}
+                    createdAt={entry.createdAt}
+                  />
+                </Link>
+                {/* Beside the link, not inside it: a button in a link isn't valid HTML. */}
+                <DeleteRestorationButton
+                  restorationId={entry.id}
+                  label={`restored photo from ${formatRestorationDate(entry.createdAt)}`}
                 />
-                <RestorationSummary
-                  options={entry.options}
-                  createdAt={entry.createdAt}
-                />
-              </Link>
-              {/* Beside the link, not inside it: a button in a link isn't valid HTML. */}
-              <DeleteRestorationButton
-                restorationId={entry.id}
-                label={`restored photo from ${formatRestorationDate(entry.createdAt)}`}
-              />
-            </li>
-          ))}
-        </ol>
-      )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </DeletionStatusProvider>
     </main>
   );
 }
