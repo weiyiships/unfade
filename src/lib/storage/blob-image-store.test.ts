@@ -10,6 +10,8 @@ const sdk = vi.hoisted(() => {
     head: vi.fn(),
     issueSignedToken: vi.fn(),
     presignUrl: vi.fn(),
+    list: vi.fn(),
+    del: vi.fn(),
   };
 });
 vi.mock("@vercel/blob", () => sdk);
@@ -29,6 +31,8 @@ beforeEach(() => {
     sdk.head,
     sdk.issueSignedToken,
     sdk.presignUrl,
+    sdk.list,
+    sdk.del,
   ]) {
     fn.mockReset();
   }
@@ -147,5 +151,82 @@ describe("BlobImageStore.providerUrl", () => {
       },
     );
     expect(url).toBe("https://abc123.private.blob.vercel-storage.com/signed");
+  });
+});
+
+describe("BlobImageStore.list (#18)", () => {
+  const blob = (name: string) => ({
+    url: `https://abc123.private.blob.vercel-storage.com/originals/${name}.jpg`,
+    pathname: `originals/${name}.jpg`,
+    downloadUrl: "https://abc123.private.blob.vercel-storage.com/d",
+    size: 10,
+    uploadedAt: new Date("2026-12-01T00:00:00Z"),
+    etag: "e",
+  });
+
+  it("walks every page under the prefix and yields each URL and upload time", async () => {
+    sdk.list
+      .mockResolvedValueOnce({
+        blobs: [blob("a")],
+        cursor: "c1",
+        hasMore: true,
+      })
+      .mockResolvedValueOnce({ blobs: [blob("b")], hasMore: false });
+
+    const found: { url: string; uploadedAt: Date }[] = [];
+    for await (const item of new BlobImageStore().list("originals/")) {
+      found.push(item);
+    }
+
+    expect(sdk.list).toHaveBeenNthCalledWith(1, {
+      prefix: "originals/",
+      cursor: undefined,
+    });
+    expect(sdk.list).toHaveBeenNthCalledWith(2, {
+      prefix: "originals/",
+      cursor: "c1",
+    });
+    expect(found).toEqual([
+      { url: blob("a").url, uploadedAt: blob("a").uploadedAt },
+      { url: blob("b").url, uploadedAt: blob("b").uploadedAt },
+    ]);
+  });
+});
+
+describe("BlobImageStore.delete (#18)", () => {
+  const url = (i: number) =>
+    `https://abc123.private.blob.vercel-storage.com/originals/${i}.jpg`;
+
+  it("deletes in chunks of at most 100 URLs", async () => {
+    sdk.del.mockResolvedValue(undefined);
+    const urls = Array.from({ length: 250 }, (_, i) => url(i));
+
+    await new BlobImageStore().delete(urls);
+
+    const chunks = sdk.del.mock.calls.map(([chunk]) => chunk as string[]);
+    expect(chunks.map((chunk) => chunk.length)).toEqual([100, 100, 50]);
+    expect(chunks.flat()).toEqual(urls);
+  });
+
+  it("does nothing for an empty list", async () => {
+    await new BlobImageStore().delete([]);
+
+    expect(sdk.del).not.toHaveBeenCalled();
+  });
+
+  it("treats blobs that are already gone as deleted, so a repeat run succeeds", async () => {
+    sdk.del.mockRejectedValue(new sdk.BlobNotFoundError("not found"));
+
+    await expect(
+      new BlobImageStore().delete([url(1)]),
+    ).resolves.toBeUndefined();
+  });
+
+  it("rethrows other Blob errors so the run reports a failure", async () => {
+    sdk.del.mockRejectedValue(new Error("Vercel Blob: service unavailable"));
+
+    await expect(new BlobImageStore().delete([url(1)])).rejects.toThrow(
+      /unavailable/,
+    );
   });
 });
