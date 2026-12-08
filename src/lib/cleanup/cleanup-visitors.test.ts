@@ -120,6 +120,46 @@ describe("cleanupVisitorData", () => {
     expect(report.leftoversDeleted).toBe(0);
   });
 
+  it("keeps an account photo's blobs even when its row stores the URL in another form than the listing", async () => {
+    // The listing's URL and the stored one can differ in host or query
+    // string; the pathname is what identifies a blob, so that's compared.
+    const pathname = `originals/${randomUUID()}.jpg`;
+    const resultPathname = `results/${randomUUID()}.png`;
+    store.seed(`${ORIGIN}${pathname}`, bytes, "image/jpeg", hoursAgo(24 * 30));
+    store.seed(
+      `${ORIGIN}${resultPathname}`,
+      bytes,
+      "image/png",
+      hoursAgo(24 * 30),
+    );
+    const owner = await accountUser();
+    const [photo] = await testDb()
+      .insert(photos)
+      .values({
+        originalUrl: `https://other-host.example/${pathname}?v=1`,
+        fileName: "aunt.jpg",
+        width: 10,
+        height: 10,
+        createdAt: hoursAgo(24 * 30),
+        ...ownerColumns(owner),
+      })
+      .returning();
+    await testDb()
+      .insert(restorations)
+      .values({
+        photoId: photo.id,
+        optionsJson: { restore: true, faces: false, colorize: false },
+        status: "succeeded",
+        resultUrl: `https://other-host.example/${resultPathname}#x`,
+      });
+
+    const report = await run();
+
+    expect(await stored(`${ORIGIN}${pathname}`)).toBe(true);
+    expect(await stored(`${ORIGIN}${resultPathname}`)).toBe(true);
+    expect(report.leftoversDeleted).toBe(0);
+  });
+
   it("deletes old uploads under originals/ that never became a photo, and keeps recent ones", async () => {
     const abandoned = `${ORIGIN}originals/${randomUUID()}.jpg`;
     const beingSaved = `${ORIGIN}originals/${randomUUID()}.jpg`;
