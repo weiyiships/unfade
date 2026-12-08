@@ -7,16 +7,11 @@ import type { ImageStore } from "@/lib/storage/image-store";
 import { downloadQuerySchema } from "@/lib/validation/download";
 import { attachmentDisposition } from "./content-disposition";
 import { convertImage } from "./convert-image";
+import { imageNotFound } from "./serve-image";
 
 const uuid = z.uuid();
-
-/** Same body and headers as the image routes' 404, so ids can't be probed. */
-function notFound(): Response {
-  return Response.json(
-    { error: { code: "not_found", message: "Image not found" } },
-    { status: 404, headers: { "Cache-Control": "no-store" } },
-  );
-}
+// The image routes' 404, so a download can't probe ids either.
+const notFound = imageNotFound;
 
 function invalidFormat(): Response {
   return Response.json(
