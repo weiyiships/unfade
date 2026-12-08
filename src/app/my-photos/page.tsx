@@ -53,7 +53,8 @@ export default async function MyPhotosPage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={`/api/restorations/${entry.id}/image`}
-                  alt="Restored photo"
+                  // Decorative: the link's text already names the options and date.
+                  alt=""
                   loading="lazy"
                   decoding="async"
                   width={entry.width}
