@@ -6,7 +6,7 @@ import { LogoutButton } from "./logout-button";
 const linkClass =
   "focus-visible:outline-foreground flex min-h-11 items-center rounded-lg px-3 text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2";
 
-/** Top bar: log in and sign up for visitors, log out for account users. */
+/** Top bar: log in and sign up for visitors; My photos and log out for account users. */
 export async function SiteHeader() {
   const owner = await getOwnerFromCookies(await cookies());
   const loggedIn = owner?.kind === "user";
@@ -18,7 +18,12 @@ export async function SiteHeader() {
       </Link>
       <nav aria-label="Account" className="flex items-center gap-1">
         {loggedIn ? (
-          <LogoutButton />
+          <>
+            <Link href="/my-photos" className={linkClass}>
+              My photos
+            </Link>
+            <LogoutButton />
+          </>
         ) : (
           <>
             <Link href="/login" className={linkClass}>

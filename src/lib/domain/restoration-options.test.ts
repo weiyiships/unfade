@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { restorationOptionsSchema } from "@/lib/validation/restoration-options";
-import { OPTION_DESCRIPTIONS, orderOptions } from "./restoration-options";
+import {
+  describeOptions,
+  OPTION_DESCRIPTIONS,
+  orderOptions,
+} from "./restoration-options";
 
 describe("orderOptions", () => {
   it("orders options restore → faces → colorize → upscale", () => {
@@ -56,5 +60,40 @@ describe("OPTION_DESCRIPTIONS", () => {
     for (const kind of ["restore", "faces", "colorize", "upscale"] as const) {
       expect(OPTION_DESCRIPTIONS[kind]).toMatch(/^[^\n]{10,120}$/);
     }
+  });
+});
+
+describe("describeOptions (#16)", () => {
+  it("labels every chosen option in pipeline order, with the upscale factor", () => {
+    expect(
+      describeOptions({
+        upscale: 4,
+        colorize: true,
+        faces: true,
+        restore: true,
+      }),
+    ).toEqual([
+      "General restoration",
+      "Face enhancement",
+      "Colorization",
+      "Upscaling 4×",
+    ]);
+  });
+
+  it("leaves out options that weren't chosen", () => {
+    expect(
+      describeOptions({
+        restore: false,
+        faces: false,
+        colorize: true,
+        upscale: 2,
+      }),
+    ).toEqual(["Colorization", "Upscaling 2×"]);
+  });
+
+  it("describes the defaults as general restoration only", () => {
+    expect(describeOptions(restorationOptionsSchema.parse({}))).toEqual([
+      "General restoration",
+    ]);
   });
 });
