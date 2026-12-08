@@ -16,9 +16,9 @@ export const metadata: Metadata = {
 const uuid = z.uuid();
 
 /**
- * One uploaded photo with its restore controls (#11). The upload flow (#8)
- * sends the visitor here; the compare slider (#13) replaces the plain result.
- * Someone else's photo is the same 404 as a missing one.
+ * One uploaded photo with its restore controls (#11) and, once restored, the
+ * before and after comparison (#13). The upload flow (#8) sends the visitor
+ * here. Someone else's photo is the same 404 as a missing one.
  */
 export default async function PhotoPage({
   params,
@@ -34,14 +34,10 @@ export default async function PhotoPage({
   return (
     <main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 sm:p-8">
       <h1 className="text-2xl font-semibold">Restore your photo</h1>
-      {/* Plain img: next/image would fetch it without the owner's cookie. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={`/api/photos/${photo.id}/image`}
-        alt="Original photo"
-        className="h-auto w-full rounded-lg"
+      <RestorePanel
+        photoId={photo.id}
+        originalImageUrl={`/api/photos/${photo.id}/image`}
       />
-      <RestorePanel photoId={photo.id} />
     </main>
   );
 }
