@@ -24,6 +24,7 @@ const job: RestorationJob = {
   restorationId: "r1",
   imageUrl: IMAGE,
   steps: [{ kind: "restore" }],
+  attempt: 1,
 };
 
 type Call = { url: string; init: RequestInit | undefined };

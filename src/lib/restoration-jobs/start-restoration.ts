@@ -1,5 +1,6 @@
 import { findOwnedPhoto, type Owner } from "@/lib/db/ownership";
 import {
+  countPhotoRestorations,
   finishRestoration,
   insertQueuedRestoration,
   markStarted,
@@ -61,6 +62,7 @@ export async function startRestoration(input: {
       restorationId: queued.id,
       imageUrl: await input.store.providerUrl(photo.originalUrl),
       steps: orderOptions(parseStoredOptions(queued.optionsJson)),
+      attempt: await countPhotoRestorations(db, photo.id),
     });
   } catch {
     const failed = await finishRestoration(

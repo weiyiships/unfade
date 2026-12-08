@@ -385,6 +385,7 @@ describe("pollRestoration", () => {
       restorationId: row.id,
       imageUrl: "https://fake-store.test/originals/a.jpg",
       steps: [{ kind: "restore" }],
+      attempt: 1,
     });
     await testDb()
       .update(restorations)
