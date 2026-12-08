@@ -162,3 +162,14 @@ Most likely failure first. Each one gets a test in the task that owns the code.
 **Step 1 starts with a spike.** It checks that PGlite loads inside `next dev` with `serverExternalPackages`, and that `NEXT_PUBLIC_VERCEL_BLOB_API_URL` reaches the browser copy of `@vercel/blob`. If either fails, I stop and update this plan before going on.
 
 Each green commit passes `npm run lint && npm run format:check && npm run typecheck && npm test`. From step 4 on, it also passes `npm run test:e2e`, and `npm run build` after steps 1, 2 and 4.
+
+## Changes during implementation
+
+- **Both spikes passed.** `NEXT_PUBLIC_VERCEL_BLOB_API_URL` is inlined into the browser copy of `@vercel/blob`, and PGlite runs inside `next dev`. The Node-only import has to sit behind a literal `process.env.NEXT_RUNTIME === "nodejs"` check in `src/instrumentation.ts`, because Next also builds that file for the edge runtime.
+- **The fake store must live on `globalThis`.** `next dev` bundles each route on its own, so the upload route and `POST /api/photos` had separate fake stores until this was fixed (its own red and green commits).
+- **The fake Blob contract test runs over HTTP.** In Node, `@vercel/blob` sends with `undici`, not `globalThis.fetch`, so a fetch stub never ran.
+- **The second dev server needs its own `distDir`** (`NEXT_DIST_DIR`), because two dev servers can't share `.next`:
+  - `tsconfig.json` lists its types folder, because otherwise `next dev` rewrites the file;
+  - ESLint ignores the folder.
+- **axe waits for a non-empty page title,** because one run in 30 checked a page in the middle of a client-side navigation.
+- **Delete is still pending PR #52,** as agreed.
