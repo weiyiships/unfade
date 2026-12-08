@@ -71,3 +71,48 @@ describe("GitHub Actions CI", () => {
     expect(ci()).toMatch(/^on:\s*\n\s+pull_request:/m);
   });
 });
+
+describe("Playwright e2e servers (#20)", () => {
+  type Server = { url?: string; env?: Record<string, string> };
+  type Project = { name?: string; testMatch?: unknown; testIgnore?: unknown };
+
+  async function loadConfig() {
+    const { default: config } = await import("../../playwright.config");
+    const servers = (
+      Array.isArray(config.webServer) ? config.webServer : [config.webServer]
+    ) as Server[];
+    return { config, servers, projects: (config.projects ?? []) as Project[] };
+  }
+
+  it("starts every server offline: PGlite, the fake store and Blob API, and the fake provider", async () => {
+    const { servers } = await loadConfig();
+
+    expect(servers.length).toBe(2);
+    for (const server of servers) {
+      expect(server.env).toMatchObject({
+        DATABASE_DRIVER: "pglite",
+        RESTORATION_PROVIDER: "fake",
+        IMAGE_STORE: "fake",
+        BLOB_READ_WRITE_TOKEN: expect.stringMatching(/^vercel_blob_rw_/),
+      });
+      expect(server.env?.NEXT_PUBLIC_VERCEL_BLOB_API_URL).toBe(
+        `${server.url}/api/test/blob`,
+      );
+    }
+  });
+
+  it("fails first attempts on exactly one server, used only by the provider-failure spec", async () => {
+    const { servers, projects } = await loadConfig();
+
+    const failing = servers.filter(
+      (s) => s.env?.FAKE_PROVIDER_FAIL_EVERY_FIRST === "1",
+    );
+    expect(failing).toHaveLength(1);
+    expect(projects.map((p) => p.name)).toEqual([
+      "mobile-375",
+      "mobile-375-provider-fails",
+    ]);
+    expect(String(projects[1]?.testMatch)).toContain("provider-failure");
+    expect(String(projects[0]?.testIgnore)).toContain("provider-failure");
+  });
+});
