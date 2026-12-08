@@ -16,6 +16,11 @@ const testDb = setupTestDb();
 let cookieJar: Record<string, string> = {};
 
 vi.mock("@/lib/db/client", () => ({ getDb: () => testDb() }));
+// The delete button is a client component; static rendering has no app router.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
@@ -105,6 +110,18 @@ describe("/restorations/[id]", () => {
     expect(html).toContain(`href="/my-photos"`);
   });
 
+  it("lets an account user delete it, going back to My photos", async () => {
+    const user = await newUser();
+    cookieJar[USER_COOKIE] = user.cookie;
+    const { restoration } = await createRestoration(user.owner);
+
+    const html = renderToStaticMarkup(await page(restoration.id));
+
+    expect(html).toContain(
+      'aria-label="Delete restored photo from Nov 20, 2026"',
+    );
+  });
+
   it("only reads: opening it leaves the restoration rows unchanged", async () => {
     const user = await newUser();
     cookieJar[USER_COOKIE] = user.cookie;
@@ -181,8 +198,9 @@ describe("/restorations/[id]", () => {
     const html = renderToStaticMarkup(await page(restoration.id));
 
     expect(html).toContain(`/api/restorations/${restoration.id}/image`);
-    // Visitors have no history to go back to.
+    // Visitors have no history to go back to or delete from.
     expect(html).not.toContain('href="/my-photos"');
+    expect(html).not.toContain("Delete restored photo");
   });
 
   it("is kept out of search results", () => {

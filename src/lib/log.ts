@@ -9,6 +9,7 @@ export type LogEvent =
   | "auth.login"
   | "restorations.start"
   | "restorations.poll"
+  | "restorations.delete"
   | "images.photo"
   | "images.restoration"
   | "downloads.restoration"

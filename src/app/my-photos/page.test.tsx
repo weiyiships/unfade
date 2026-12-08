@@ -18,6 +18,11 @@ const testDb = setupTestDb();
 let cookieJar: Record<string, string> = {};
 
 vi.mock("@/lib/db/client", () => ({ getDb: () => testDb() }));
+// The delete button is a client component; static rendering has no app router.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
@@ -147,6 +152,33 @@ describe("/my-photos", () => {
     expect(html).toContain(mine.id);
     expect(html).not.toContain(theirs.id);
     expect(html).not.toContain(visitors.id);
+  });
+
+  it("gives each entry a delete button beside its link, not inside it", async () => {
+    const userId = await logIn();
+    await restoredPhoto(
+      { kind: "user", userId },
+      new Date("2026-11-20T12:00:00Z"),
+    );
+
+    const html = renderToStaticMarkup(await MyPhotosPage());
+
+    const button = html.indexOf(
+      'aria-label="Delete restored photo from Nov 20, 2026"',
+    );
+    expect(button).toBeGreaterThan(-1);
+    // A button inside a link isn't valid HTML: the link closes first.
+    expect(html.indexOf("</a>")).toBeLessThan(button);
+  });
+
+  it("has a focusable heading and a status region for after a delete", async () => {
+    const userId = await logIn();
+    await restoredPhoto({ kind: "user", userId }, new Date());
+
+    const html = renderToStaticMarkup(await MyPhotosPage());
+
+    expect(html).toMatch(/<h1[^>]*id="my-photos-heading"[^>]*tabindex="-1"/i);
+    expect(html).toContain('role="status"');
   });
 
   it("shows an empty state that links to the uploader", async () => {

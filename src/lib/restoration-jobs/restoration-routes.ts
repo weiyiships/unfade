@@ -14,6 +14,7 @@ import { getRequestOwner } from "@/lib/session/request-owner";
 import { selectImageStore } from "@/lib/storage/select-image-store";
 import { NO_OPTIONS_MESSAGE } from "@/lib/validation/restoration-options";
 import { startRestorationRequestSchema } from "@/lib/validation/start-restoration";
+import { deleteRestoration } from "./delete-restoration";
 import { pollRestoration } from "./poll-restoration";
 import type { RestorationView } from "./restoration-view";
 import { startRestoration } from "./start-restoration";
@@ -129,6 +130,32 @@ export async function getRestoration(
     return restorationResponse(result.restoration, 200);
   } catch (error) {
     logError("restorations.poll", error);
+    return internalError();
+  }
+}
+
+/** `DELETE /api/restorations/:id`: delete a restoration and its images (FR-6). */
+export async function deleteRestorationRoute(
+  request: NextRequest,
+  context: RouteContext,
+): Promise<Response> {
+  const notFound = () =>
+    errorResponse(404, "not_found", "Restoration not found");
+  try {
+    const { id } = await context.params;
+    if (!uuid.safeParse(id).success) return notFound();
+    const owner = await getRequestOwner(request);
+    if (!owner) return notFound();
+    const result = await deleteRestoration({
+      db: getDb(),
+      store: selectImageStore(process.env),
+      owner,
+      restorationId: id,
+    });
+    if (!result.ok) return notFound();
+    return new Response(null, { status: 204, headers: NO_STORE });
+  } catch (error) {
+    logError("restorations.delete", error);
     return internalError();
   }
 }
