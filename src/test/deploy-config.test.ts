@@ -60,6 +60,7 @@ describe(".env.example", () => {
     "SESSION_SECRET",
     "IMAGE_STORE",
     "BLOB_READ_WRITE_TOKEN",
+    "CRON_SECRET",
   ];
   const example = readFileSync(join(ROOT, ".env.example"), "utf8");
 
@@ -78,6 +79,35 @@ describe(".env.example", () => {
       } else {
         expect(value, name).toBe("");
       }
+    }
+  });
+});
+
+describe("vercel.json crons (#18)", () => {
+  const config = JSON.parse(
+    readFileSync(join(ROOT, "vercel.json"), "utf8"),
+  ) as { crons?: { path: string; schedule: string }[] };
+
+  it("runs the visitor cleanup route", () => {
+    expect(config.crons?.map((c) => c.path)).toContain(
+      "/api/cron/cleanup-visitors",
+    );
+  });
+
+  it("schedules every cron at most once a day, which the Hobby plan requires", () => {
+    // Fixed minute and hour, every day: "M H * * *". Anything more frequent
+    // fails the deployment on Hobby.
+    for (const cron of config.crons ?? []) {
+      expect(cron.schedule, cron.path).toMatch(
+        /^([0-5]?\d) ([01]?\d|2[0-3]) \* \* \*$/,
+      );
+    }
+  });
+
+  it("points every cron at a route that exists", () => {
+    for (const cron of config.crons ?? []) {
+      const route = join(ROOT, "src", "app", cron.path, "route.ts");
+      expect(() => readFileSync(route), cron.path).not.toThrow();
     }
   });
 });
