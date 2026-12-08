@@ -53,3 +53,12 @@ export function orderOptions(
     (step): step is RestorationStep => step !== null,
   );
 }
+
+/** The labels of the options a restoration used, in the order they ran (#16). */
+export function describeOptions(options: RestorationOptions): string[] {
+  return orderOptions(options).map((step) =>
+    step.kind === "upscale"
+      ? `${OPTION_LABELS.upscale} ${step.factor}×`
+      : OPTION_LABELS[step.kind],
+  );
+}
