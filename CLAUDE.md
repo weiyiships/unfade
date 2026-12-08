@@ -50,6 +50,7 @@ Definition of done for any task: `npm run lint && npm run format:check && npm ru
 - **UI:** Tailwind CSS 4 + shadcn/ui + lucide-react
 - **AI restoration:** Replicate (default) or Gemini image editing, behind one provider interface
 - **Image storage:** Vercel Blob, private access
+- **Image conversion:** `sharp`, server-side, for PNG/JPEG downloads only (`src/lib/images/convert-image.ts`). A download already in the requested format is sent byte for byte; conversions never resize.
 - **Database:** Postgres (Neon via Vercel Marketplace) with Drizzle ORM and drizzle-kit migrations
 - **Validation & auth:** Zod, `jose` (JWT cookies), bcryptjs (cost 12)
 - **Testing:** Vitest + React Testing Library, Playwright
