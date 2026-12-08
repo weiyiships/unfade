@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { RestorationSummary } from "@/components/restoration-summary";
+import { DeleteRestorationButton } from "@/components/delete-restoration-button";
+import {
+  formatRestorationDate,
+  RestorationSummary,
+} from "@/components/restoration-summary";
 import { getDb } from "@/lib/db/client";
 import { listUserRestorations } from "@/lib/db/history";
 import { getOwnerFromCookies } from "@/lib/session/request-owner";
@@ -42,10 +46,13 @@ export default async function MyPhotosPage() {
       ) : (
         <ol className="flex flex-col gap-3">
           {entries.map((entry) => (
-            <li key={entry.id}>
+            <li
+              key={entry.id}
+              className="border-foreground/15 flex flex-col gap-3 rounded-lg border p-3"
+            >
               <Link
                 href={`/restorations/${entry.id}`}
-                className={`border-foreground/15 hover:bg-foreground/5 flex items-center gap-4 rounded-lg border p-3 ${focusRing}`}
+                className={`hover:bg-foreground/5 -m-1 flex items-center gap-4 rounded-md p-1 ${focusRing}`}
               >
                 {/* A plain img, not next/image: the optimizer would fetch the
                     image server-side without the owner's cookie and get a 404.
@@ -66,6 +73,11 @@ export default async function MyPhotosPage() {
                   createdAt={entry.createdAt}
                 />
               </Link>
+              {/* Beside the link, not inside it: a button in a link isn't valid HTML. */}
+              <DeleteRestorationButton
+                restorationId={entry.id}
+                label={`restored photo from ${formatRestorationDate(entry.createdAt)}`}
+              />
             </li>
           ))}
         </ol>
