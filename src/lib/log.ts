@@ -11,7 +11,8 @@ export type LogEvent =
   | "restorations.poll"
   | "images.photo"
   | "images.restoration"
-  | "downloads.restoration";
+  | "downloads.restoration"
+  | "cron.cleanup";
 
 // Names and codes are written only if they look like identifiers, so nothing
 // shaped like an email, URL, or file name can get through.

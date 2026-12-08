@@ -78,6 +78,57 @@ describe("FakeImageStore stat (#8)", () => {
   });
 });
 
+describe("FakeImageStore list and delete (#18)", () => {
+  const ORIGIN = "https://blob.example/";
+  const old = new Date("2026-12-01T00:00:00Z");
+
+  async function listAll(
+    store: FakeImageStore,
+    prefix: "originals/" | "results/",
+  ) {
+    const found: { url: string; uploadedAt: Date }[] = [];
+    for await (const blob of store.list(prefix)) found.push(blob);
+    return found;
+  }
+
+  it("lists only the images under a prefix, with when each was uploaded", async () => {
+    const store = new FakeImageStore();
+    store.seed(`${ORIGIN}originals/a.jpg`, bytes, "image/jpeg", old);
+    store.seed(`${ORIGIN}results/r.png`, bytes, "image/png", old);
+
+    expect(await listAll(store, "originals/")).toEqual([
+      { url: `${ORIGIN}originals/a.jpg`, uploadedAt: old },
+    ]);
+    expect(await listAll(store, "results/")).toEqual([
+      { url: `${ORIGIN}results/r.png`, uploadedAt: old },
+    ]);
+  });
+
+  it("dates images stored with put at the time they were stored", async () => {
+    const store = new FakeImageStore();
+    const before = Date.now();
+
+    await store.put("results/r1.png", new Blob([bytes]).stream(), "image/png");
+
+    const [blob] = await listAll(store, "results/");
+    expect(blob.uploadedAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("deletes the listed images and ignores ones already gone", async () => {
+    const store = new FakeImageStore();
+    store.seed(`${ORIGIN}originals/a.jpg`, bytes, "image/jpeg");
+    store.seed(`${ORIGIN}originals/b.jpg`, bytes, "image/jpeg");
+
+    await store.delete([
+      `${ORIGIN}originals/a.jpg`,
+      `${ORIGIN}originals/gone.jpg`,
+    ]);
+
+    expect(await store.read(`${ORIGIN}originals/a.jpg`)).toBeNull();
+    expect(await store.read(`${ORIGIN}originals/b.jpg`)).not.toBeNull();
+  });
+});
+
 describe("selectImageStore", () => {
   it("returns one shared fake store for IMAGE_STORE=fake", () => {
     const a = selectImageStore({ IMAGE_STORE: "fake" });

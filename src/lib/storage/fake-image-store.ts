@@ -1,4 +1,10 @@
-import type { ImageStore, StoredImage, StoredImageInfo } from "./image-store";
+import type {
+  ImageStore,
+  ListedImage,
+  StoredFolder,
+  StoredImage,
+  StoredImageInfo,
+} from "./image-store";
 
 const FAKE_ORIGIN = "https://fake-store.test/";
 
@@ -6,12 +12,20 @@ const FAKE_ORIGIN = "https://fake-store.test/";
 export class FakeImageStore implements ImageStore {
   private readonly images = new Map<
     string,
-    { bytes: Uint8Array; contentType: string }
+    { bytes: Uint8Array; contentType: string; uploadedAt: Date }
   >();
 
-  /** Test setup: puts bytes at an exact stored URL. */
-  seed(storedUrl: string, bytes: Uint8Array, contentType: string): void {
-    this.images.set(storedUrl, { bytes, contentType });
+  /**
+   * Test setup: puts bytes at an exact stored URL. `uploadedAt` defaults to
+   * now; pass an older date to test the visitor cleanup (#18).
+   */
+  seed(
+    storedUrl: string,
+    bytes: Uint8Array,
+    contentType: string,
+    uploadedAt: Date = new Date(),
+  ): void {
+    this.images.set(storedUrl, { bytes, contentType, uploadedAt });
   }
 
   async read(storedUrl: string): Promise<StoredImage | null> {
@@ -49,5 +63,18 @@ export class FakeImageStore implements ImageStore {
     const url = new URL(storedUrl);
     url.searchParams.set("fake-provider-access", "1");
     return url.href;
+  }
+
+  async *list(prefix: StoredFolder): AsyncIterable<ListedImage> {
+    // Copied first, so deleting while iterating is safe.
+    for (const [url, image] of [...this.images]) {
+      if (new URL(url).pathname.slice(1).startsWith(prefix)) {
+        yield { url, uploadedAt: image.uploadedAt };
+      }
+    }
+  }
+
+  async delete(storedUrls: readonly string[]): Promise<void> {
+    for (const url of storedUrls) this.images.delete(url);
   }
 }

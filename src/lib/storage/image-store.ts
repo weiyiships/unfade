@@ -10,6 +10,12 @@ export type StoredImageInfo = {
   contentType: string;
 };
 
+/** The folders the app stores images in (CLAUDE.md decisions 3 and 5). */
+export type StoredFolder = "originals/" | "results/";
+
+/** A stored image as a listing returns it, for the visitor cleanup (#18). */
+export type ListedImage = { url: string; uploadedAt: Date };
+
 /**
  * Private image storage. The app keeps the stored URL in Postgres and never
  * sends it to the client (CLAUDE.md decisions 5 and 7). The Vercel Blob
@@ -38,4 +44,11 @@ export interface ImageStore {
    * to re-check an upload server-side before it becomes a photo (#8).
    */
   stat(pathname: string): Promise<StoredImageInfo | null>;
+  /** Every image under `prefix`, page by page (#18). */
+  list(prefix: StoredFolder): AsyncIterable<ListedImage>;
+  /**
+   * Deletes the images at these stored URLs (#18). Images that are already
+   * gone count as deleted, so a cleanup that stopped halfway can run again.
+   */
+  delete(storedUrls: readonly string[]): Promise<void>;
 }
