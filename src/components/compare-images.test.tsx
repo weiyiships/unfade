@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { expectNoAxeViolations } from "@/test/axe";
 import { CompareImages } from "./compare-images";
 
 const ORIGINAL = "/api/photos/p1/image";
@@ -190,5 +191,31 @@ describe("CompareImages zoom", () => {
 
     expect(frame()).toHaveAttribute("tabindex", "0");
     expect(frame()).toHaveClass("overflow-auto");
+  });
+});
+
+describe("CompareImages accessibility (axe, jsdom)", () => {
+  it("has no violations in slider view", async () => {
+    const { container } = setup();
+
+    await expectNoAxeViolations(container);
+  });
+
+  it("has no violations in slider view when zoomed", async () => {
+    const user = userEvent.setup();
+    const { container } = setup();
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+
+    await expectNoAxeViolations(container);
+  });
+
+  it("has no violations in side-by-side view, zoomed or not", async () => {
+    const user = userEvent.setup();
+    const { container } = setup();
+    await user.click(screen.getByRole("button", { name: "Side by side" }));
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    await expectNoAxeViolations(container);
   });
 });
