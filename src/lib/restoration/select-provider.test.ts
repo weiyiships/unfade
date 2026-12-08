@@ -14,6 +14,27 @@ describe("selectProvider", () => {
     );
   });
 
+  it.each([
+    ["1", "fail"],
+    [undefined, "ok"],
+    ["0", "ok"],
+  ])(
+    "with FAKE_PROVIDER_FAIL_EVERY_FIRST=%s, a first attempt's job ends %s",
+    async (flag, outcome) => {
+      const provider = selectProvider({
+        RESTORATION_PROVIDER: "fake",
+        FAKE_PROVIDER_FAIL_EVERY_FIRST: flag,
+      });
+      const id = await provider.start({
+        restorationId: "r1",
+        imageUrl: "blob://original",
+        steps: [{ kind: "restore" }],
+        attempt: 1,
+      });
+      expect(id.endsWith(`.${outcome}`)).toBe(true);
+    },
+  );
+
   it("rejects an unknown provider name", () => {
     expect(() =>
       selectProvider({ RESTORATION_PROVIDER: "midjourney" }),

@@ -52,6 +52,7 @@ describe("startRestoration", () => {
         { kind: "faces" },
         { kind: "upscale", factor: 2 },
       ],
+      attempt: 1,
     });
     expect(await storedRow(result.restoration.id)).toMatchObject({
       photoId: photo.id,
@@ -60,6 +61,32 @@ describe("startRestoration", () => {
       provider: "replicate",
       optionsJson: { restore: true, faces: true, colorize: false, upscale: 2 },
     });
+  });
+
+  it("numbers each restoration of a photo, so the fake can fail only the first (#20)", async () => {
+    const owner = visitor();
+    const { photo, store } = await createOwnedPhoto(testDb(), owner);
+    const { photo: other } = await createOwnedPhoto(testDb(), owner, store);
+    const provider = stubProvider();
+    const start = (photoId: string) =>
+      startRestoration({
+        db: testDb(),
+        store,
+        provider,
+        providerName: "fake",
+        owner,
+        photoId,
+        checkLimit: allow,
+        options: {},
+      });
+
+    await start(photo.id);
+    await start(photo.id);
+    await start(other.id);
+
+    expect(provider.start.mock.calls.map(([job]) => job.attempt)).toEqual([
+      1, 2, 1,
+    ]);
   });
 
   it("turns general restoration on by default (FR-2)", async () => {
