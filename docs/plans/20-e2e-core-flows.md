@@ -172,4 +172,6 @@ Each green commit passes `npm run lint && npm run format:check && npm run typech
   - `tsconfig.json` lists its types folder, because otherwise `next dev` rewrites the file;
   - ESLint ignores the folder.
 - **axe waits for a non-empty page title,** because one run in 30 checked a page in the middle of a client-side navigation.
-- **Delete is still pending PR #52,** as agreed.
+- **Delete was added after PR #52 merged.** `main` was merged into this branch, not rebased, because the branch was already pushed and the project doesn't allow force-pushing.
+  - The step in `account-history.spec.ts` checks the confirm step (asking doesn't delete), the empty state, focus and the announcement, axe, and that both image routes return 404 afterwards.
+  - A delete route that returns 404 without deleting makes it fail.
