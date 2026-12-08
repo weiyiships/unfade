@@ -8,6 +8,11 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
+/** A restoration's date as the summary shows it, e.g. "Nov 20, 2026". */
+export function formatRestorationDate(date: Date): string {
+  return dateFormat.format(date);
+}
+
 /** The options a restoration used and when it ran (FR-6). */
 export function RestorationSummary({
   options,
@@ -23,7 +28,7 @@ export function RestorationSummary({
       </p>
       <p className="text-foreground/70">
         <time dateTime={createdAt.toISOString()}>
-          {dateFormat.format(createdAt)}
+          {formatRestorationDate(createdAt)}
         </time>
       </p>
     </div>

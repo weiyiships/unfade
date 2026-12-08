@@ -4,7 +4,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { CompareImages } from "@/components/compare-images";
-import { RestorationSummary } from "@/components/restoration-summary";
+import { DeleteRestorationButton } from "@/components/delete-restoration-button";
+import {
+  formatRestorationDate,
+  RestorationSummary,
+} from "@/components/restoration-summary";
 import { getDb } from "@/lib/db/client";
 import { findOwnedRestoration } from "@/lib/db/ownership";
 import { parseStoredOptionsOrNull } from "@/lib/db/restorations";
@@ -59,6 +63,13 @@ export default async function RestorationPage({
       <Link href={`/photos/${photo.id}`} className={linkClass}>
         Restore again with different options
       </Link>
+      {owner?.kind === "user" && (
+        <DeleteRestorationButton
+          restorationId={restoration.id}
+          label={`restored photo from ${formatRestorationDate(restoration.createdAt)}`}
+          redirectTo="/my-photos"
+        />
+      )}
     </main>
   );
 }
