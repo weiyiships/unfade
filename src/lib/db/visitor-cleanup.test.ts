@@ -7,7 +7,7 @@ import { setupTestDb } from "./test-db";
 import {
   deleteVisitorPhotos,
   findExpiredVisitorPhotos,
-  findStoredUrls,
+  findStoredPathnames,
 } from "./visitor-cleanup";
 
 const testDb = setupTestDb();
@@ -155,23 +155,57 @@ describe("deleteVisitorPhotos", () => {
   });
 });
 
-describe("findStoredUrls", () => {
-  it("returns the URLs a photo or restoration still points to", async () => {
+describe("findStoredPathnames", () => {
+  const pathOf = (url: string) => new URL(url).pathname.slice(1);
+
+  it("returns the pathnames a photo or restoration still points to", async () => {
     const photo = await createPhoto(await accountUser(), before(HOUR));
     const saved = resultUrl();
     await createRestoration(photo.id, saved);
-    const orphan = `https://blob.example/originals/${randomUUID()}.jpg`;
+    const orphan = `originals/${randomUUID()}.jpg`;
 
-    const found = await findStoredUrls(testDb(), [
-      photo.originalUrl,
-      saved,
+    const found = await findStoredPathnames(testDb(), [
+      pathOf(photo.originalUrl),
+      pathOf(saved),
       orphan,
     ]);
 
-    expect(found).toEqual(new Set([photo.originalUrl, saved]));
+    expect(found).toEqual(new Set([pathOf(photo.originalUrl), pathOf(saved)]));
   });
 
-  it("returns an empty set for no URLs", async () => {
-    expect(await findStoredUrls(testDb(), [])).toEqual(new Set());
+  it("matches a stored URL with another host, a query, or a fragment", async () => {
+    const pathname = `originals/${randomUUID()}.jpg`;
+    const resultPath = `results/${randomUUID()}.png`;
+    const [photo] = await testDb()
+      .insert(photos)
+      .values({
+        originalUrl: `https://cdn.other.example/${pathname}?download=1`,
+        fileName: "aunt.jpg",
+        width: 10,
+        height: 10,
+        ...ownerColumns(await accountUser()),
+      })
+      .returning();
+    await createRestoration(photo.id, `https://x.example/${resultPath}#frag`);
+
+    const found = await findStoredPathnames(testDb(), [pathname, resultPath]);
+
+    expect(found).toEqual(new Set([pathname, resultPath]));
+  });
+
+  it("doesn't match a pathname that is only a suffix or prefix of a stored one", async () => {
+    const photo = await createPhoto(await accountUser(), before(HOUR));
+    const full = pathOf(photo.originalUrl);
+
+    const found = await findStoredPathnames(testDb(), [
+      full.slice(1),
+      full.slice(0, -1),
+    ]);
+
+    expect(found).toEqual(new Set());
+  });
+
+  it("returns an empty set for no pathnames", async () => {
+    expect(await findStoredPathnames(testDb(), [])).toEqual(new Set());
   });
 });

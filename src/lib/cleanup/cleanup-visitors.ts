@@ -2,9 +2,14 @@ import type { DbClient } from "@/lib/db/types";
 import {
   deleteVisitorPhotos,
   findExpiredVisitorPhotos,
-  findStoredUrls,
+  findStoredPathnames,
 } from "@/lib/db/visitor-cleanup";
-import { retentionCutoff, staleUnreferenced } from "@/lib/domain/retention";
+import {
+  retentionCutoff,
+  staleUnreferenced,
+  storedPathname,
+  uploadedBefore,
+} from "@/lib/domain/retention";
 import type {
   ImageStore,
   ListedImage,
@@ -97,9 +102,11 @@ async function deleteLeftovers(
   const flush = async () => {
     const chunk = pending;
     pending = [];
-    const referenced = await findStoredUrls(
+    // Matched by pathname, so a URL listed in another form than the one a
+    // row saved never makes an account user's blob look like a leftover.
+    const referenced = await findStoredPathnames(
       db,
-      chunk.map((b) => b.url),
+      chunk.map((b) => storedPathname(b.url)),
     );
     const stale = staleUnreferenced(chunk, referenced, cutoff).map(
       (b) => b.url,
@@ -110,7 +117,7 @@ async function deleteLeftovers(
 
   for await (const blob of store.list(folder)) {
     // Recent blobs can't be leftovers yet, so don't query the database for them.
-    if (staleUnreferenced([blob], new Set(), cutoff).length === 0) continue;
+    if (!uploadedBefore(blob, cutoff)) continue;
     pending.push(blob);
     if (pending.length >= LEFTOVER_CHUNK) await flush();
   }

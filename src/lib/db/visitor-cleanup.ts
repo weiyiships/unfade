@@ -1,4 +1,13 @@
-import { and, asc, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import {
+  and,
+  asc,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  type SQLWrapper,
+  sql,
+} from "drizzle-orm";
 import { photos, restorations } from "./schema";
 import type { DbClient } from "./types";
 
@@ -71,24 +80,39 @@ export async function deleteVisitorPhotos(
   return deleted.length;
 }
 
-/** Which of these stored URLs a photo or restoration row still points to. */
-export async function findStoredUrls(
+/**
+ * The pathname of a stored URL, in SQL: everything after the host, without
+ * query or fragment. Matches `storedPathname` in the domain for the URLs the
+ * app stores (`originals/<uuid>.<ext>`, `results/<id>.<ext>`).
+ */
+const pathnameOf = (column: SQLWrapper) =>
+  sql<string>`substring(${column} from '^[^:/?#]+://[^/?#]*/([^?#]*)')`;
+
+/**
+ * Which of these blob pathnames a photo or restoration row still points to.
+ * Compared by pathname, not the full URL, so an account user's blob is never
+ * taken for a leftover because a listing returns its URL in another form.
+ * No index serves this; at this app's scale (PRD §8) a scan per chunk is fine.
+ */
+export async function findStoredPathnames(
   db: DbClient,
-  urls: readonly string[],
+  pathnames: readonly string[],
 ): Promise<Set<string>> {
-  if (urls.length === 0) return new Set();
-  const list = [...urls];
+  if (pathnames.length === 0) return new Set();
+  const list = [...pathnames];
+  const originalPath = pathnameOf(photos.originalUrl);
+  const resultPath = pathnameOf(restorations.resultUrl);
   const [originals, results] = await Promise.all([
     db
-      .select({ url: photos.originalUrl })
+      .select({ path: originalPath })
       .from(photos)
-      .where(inArray(photos.originalUrl, list)),
+      .where(inArray(originalPath, list)),
     db
-      .select({ url: restorations.resultUrl })
+      .select({ path: resultPath })
       .from(restorations)
-      .where(inArray(restorations.resultUrl, list)),
+      .where(inArray(resultPath, list)),
   ]);
   return new Set(
-    [...originals, ...results].flatMap((row) => (row.url ? [row.url] : [])),
+    [...originals, ...results].flatMap((row) => (row.path ? [row.path] : [])),
   );
 }

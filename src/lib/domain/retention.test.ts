@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   retentionCutoff,
   staleUnreferenced,
+  storedPathname,
+  uploadedBefore,
   VISITOR_RETENTION_MS,
 } from "./retention";
 
@@ -33,11 +35,36 @@ describe("staleUnreferenced", () => {
     expect(staleUnreferenced([atCutoff, fresh], new Set(), CUTOFF)).toEqual([]);
   });
 
-  it("keeps old blobs a row still points to", () => {
+  it("keeps old blobs a row still points to, matched by pathname", () => {
     const saved = blob("saved", justBefore);
     const orphan = blob("orphan", justBefore);
     expect(
-      staleUnreferenced([saved, orphan], new Set([saved.url]), CUTOFF),
+      staleUnreferenced(
+        [saved, orphan],
+        new Set(["originals/saved.jpg"]),
+        CUTOFF,
+      ),
     ).toEqual([orphan]);
+  });
+});
+
+describe("storedPathname", () => {
+  it("is the blob's path in the store, whatever the host, query, or fragment", () => {
+    for (const url of [
+      "https://abc.private.blob.vercel-storage.com/originals/a.jpg",
+      "https://other.example/originals/a.jpg?download=1",
+      "https://abc.private.blob.vercel-storage.com/originals/a.jpg#x",
+    ]) {
+      expect(storedPathname(url)).toBe("originals/a.jpg");
+    }
+  });
+});
+
+describe("uploadedBefore", () => {
+  it("is true only strictly before the cutoff", () => {
+    expect(
+      uploadedBefore({ uploadedAt: new Date(CUTOFF.getTime() - 1) }, CUTOFF),
+    ).toBe(true);
+    expect(uploadedBefore({ uploadedAt: CUTOFF }, CUTOFF)).toBe(false);
   });
 });
