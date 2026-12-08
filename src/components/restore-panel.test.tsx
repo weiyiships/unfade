@@ -393,4 +393,73 @@ describe("RestorePanel comparison (#13)", () => {
 
     await expectNoAxeViolations(container);
   });
+
+  describe("download links (#14)", () => {
+    const pngLink = () => screen.queryByRole("link", { name: "Download PNG" });
+    const jpegLink = () =>
+      screen.queryByRole("link", { name: "Download JPEG" });
+
+    it("offers no download before there's a result", () => {
+      server({});
+      setup();
+
+      expect(pngLink()).not.toBeInTheDocument();
+      expect(jpegLink()).not.toBeInTheDocument();
+    });
+
+    it("offers PNG and JPEG downloads of the result being compared", async () => {
+      await restoredOnce();
+
+      expect(pngLink()).toHaveAttribute(
+        "href",
+        "/api/restorations/r1/download?format=png",
+      );
+      expect(jpegLink()).toHaveAttribute(
+        "href",
+        "/api/restorations/r1/download?format=jpeg",
+      );
+    });
+
+    it("keeps downloading the shown result during a rerun, then switches to the new one", async () => {
+      const { user } = await restoredOnce({
+        post: [ok(view("r2", "processing"), 201)],
+        get: [ok(view("r2", "processing")), ok(view("r2", "succeeded"))],
+      });
+
+      await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+      await user.click(restoreButton());
+      await tick();
+      expect(pngLink()).toHaveAttribute(
+        "href",
+        "/api/restorations/r1/download?format=png",
+      );
+
+      await tick();
+      expect(pngLink()).toHaveAttribute(
+        "href",
+        "/api/restorations/r2/download?format=png",
+      );
+      expect(restoredImage()).toHaveAttribute(
+        "src",
+        "/api/restorations/r2/image",
+      );
+    });
+
+    it("keeps downloading the shown result after a failed rerun", async () => {
+      const { user } = await restoredOnce({
+        post: [ok(view("r2", "processing"), 201)],
+        get: [ok(view("r2", "failed", { error: "The restoration failed." }))],
+      });
+
+      await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+      await user.click(restoreButton());
+      await tick();
+
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(jpegLink()).toHaveAttribute(
+        "href",
+        "/api/restorations/r1/download?format=jpeg",
+      );
+    });
+  });
 });
