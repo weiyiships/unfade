@@ -46,24 +46,21 @@ describe("assertTestDriverAllowed", () => {
   });
 });
 
-describe("the test database", () => {
-  it("is in-memory Postgres with every migration applied", async () => {
-    const db = await startTestDatabase();
-
-    const [user] = await db
-      .insert(users)
-      .values({ name: "Ada", email: "ada@example.com", passwordHash: "hash" })
-      .returning();
-
-    expect(user.email).toBe("ada@example.com");
-  });
-
-  it("is one instance per process, however often it's started or read", async () => {
+// Starting PGlite and running every migration takes seconds under load, so
+// these get the same room as setupTestDb()'s hooks. Started once per test, to
+// keep the CPU free for the rest of the suite.
+describe("the test database", { timeout: 30_000 }, () => {
+  it("is in-memory Postgres with every migration applied, one instance per process", async () => {
     const first = await startTestDatabase();
     const second = await startTestDatabase();
 
     expect(second).toBe(first);
     expect(testDatabase()).toBe(first);
+    const [user] = await first
+      .insert(users)
+      .values({ name: "Ada", email: "ada@example.com", passwordHash: "hash" })
+      .returning();
+    expect(user.email).toBe("ada@example.com");
   });
 
   it("throws if read before it's started, instead of falling back to Neon", () => {

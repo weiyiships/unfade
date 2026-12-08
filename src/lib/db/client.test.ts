@@ -1,4 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { createDb, getDb, parseDbEnv } from "./client";
 import { startTestDatabase, stopTestDatabase } from "./test-driver";
 
@@ -54,22 +62,22 @@ describe("createDb", () => {
   });
 });
 
-describe("getDb", () => {
-  afterEach(async () => {
+describe("getDb", { timeout: 30_000 }, () => {
+  // One PGlite for both tests: starting it runs every migration.
+  beforeAll(() => startTestDatabase(), 30_000);
+  afterAll(() => stopTestDatabase());
+  afterEach(() => {
     vi.unstubAllEnvs();
-    await stopTestDatabase();
   });
 
   it("returns the in-memory test database when DATABASE_DRIVER=pglite", async () => {
     vi.stubEnv("DATABASE_DRIVER", "pglite");
-    const testDb = await startTestDatabase();
 
-    expect(getDb()).toBe(testDb);
+    expect(getDb()).toBe(await startTestDatabase());
   });
 
-  it("refuses the test database on Vercel, even if it was started", async () => {
+  it("refuses the test database on Vercel, even if it was started", () => {
     vi.stubEnv("DATABASE_DRIVER", "pglite");
-    await startTestDatabase();
     vi.stubEnv("VERCEL", "1");
 
     expect(() => getDb()).toThrow(
