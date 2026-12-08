@@ -34,6 +34,7 @@ describe("SiteHeader", () => {
     expect(html).toContain('href="/login"');
     expect(html).toContain('href="/signup"');
     expect(html).not.toContain("Log out");
+    expect(html).not.toContain('href="/my-photos"');
   });
 
   it("offers log out to a logged-in user", async () => {
@@ -45,6 +46,8 @@ describe("SiteHeader", () => {
     const html = renderToStaticMarkup(await SiteHeader());
 
     expect(html).toContain("Log out");
+    expect(html).toContain('href="/my-photos"');
+    expect(html).toContain("My photos");
     expect(html).not.toContain('href="/login"');
   });
 });
