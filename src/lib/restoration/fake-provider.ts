@@ -27,14 +27,27 @@ const JOB_ID_PATTERN = /^(fake-.+)\.(\d+)\.(\d+)\.(ok|fail)$/;
 export class FakeProvider implements RestorationProvider {
   private readonly processingMs: number;
   private readonly fail: boolean;
+  private readonly failFirstAttempt: boolean;
 
-  constructor(options: { processingMs?: number; fail?: boolean } = {}) {
+  /**
+   * `fail` fails every job. `failFirstAttempt` fails only each photo's first
+   * restoration, so the e2e retry path (#20) sees a failure, then a success.
+   */
+  constructor(
+    options: {
+      processingMs?: number;
+      fail?: boolean;
+      failFirstAttempt?: boolean;
+    } = {},
+  ) {
     this.processingMs = options.processingMs ?? DEFAULT_PROCESSING_MS;
     this.fail = options.fail ?? false;
+    this.failFirstAttempt = options.failFirstAttempt ?? false;
   }
 
   async start(job: RestorationJob): Promise<string> {
-    const outcome = this.fail ? "fail" : "ok";
+    const fails = this.fail || (this.failFirstAttempt && job.attempt === 1);
+    const outcome = fails ? "fail" : "ok";
     return `fake-${job.restorationId}.${Date.now()}.${this.processingMs}.${outcome}`;
   }
 

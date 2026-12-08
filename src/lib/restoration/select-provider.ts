@@ -14,7 +14,12 @@ type Env = Record<string, string | undefined>;
 const FACTORIES: Partial<
   Record<ProviderName, (env: Env) => RestorationProvider>
 > = {
-  fake: () => new FakeProvider(),
+  // FAKE_PROVIDER_FAIL_EVERY_FIRST=1 is set only by the e2e provider-failure
+  // server (playwright.config.ts, #20).
+  fake: (env) =>
+    new FakeProvider({
+      failFirstAttempt: env.FAKE_PROVIDER_FAIL_EVERY_FIRST === "1",
+    }),
   replicate: (env) => new ReplicateProvider(parseReplicateEnv(env)),
 };
 

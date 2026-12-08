@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt, or } from "drizzle-orm";
+import { and, count, eq, isNull, lt, or } from "drizzle-orm";
 import {
   type RestorationStatus,
   transition,
@@ -36,6 +36,18 @@ export async function insertQueuedRestoration(
     .returning();
   if (!row) throw new Error("Insert returned no restoration");
   return row;
+}
+
+/** How many restorations a photo has, this one included (#20). */
+export async function countPhotoRestorations(
+  db: DbClient,
+  photoId: string,
+): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(schema.restorations)
+    .where(eq(schema.restorations.photoId, photoId));
+  return row?.total ?? 0;
 }
 
 /** Re-validates options read from `options_json` instead of trusting the column type. */

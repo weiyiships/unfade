@@ -4,6 +4,11 @@ export type RestorationJob = {
   restorationId: string;
   imageUrl: string;
   steps: RestorationStep[];
+  /**
+   * Which restoration of this photo it is, from 1. Real providers ignore it;
+   * the fake can fail only the first one, for the e2e retry path (#20).
+   */
+  attempt: number;
 };
 
 export type ProviderStatus =

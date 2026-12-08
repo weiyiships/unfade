@@ -10,8 +10,11 @@ const envSchema = z.object({
   IMAGE_STORE: z.enum(STORE_NAMES).default("blob"),
 });
 
-// One fake per server process, so every request sees the same images.
-let fake: FakeImageStore | undefined;
+// One fake per server process, so every request sees the same images. Kept
+// on globalThis: `next dev` gives each route its own copy of this module, and
+// the upload route and POST /api/photos must share one store (#20).
+const FAKE_KEY = Symbol.for("unfade.fakeImageStore");
+const holder = globalThis as { [FAKE_KEY]?: FakeImageStore };
 
 export function selectImageStore(
   env: Record<string, string | undefined>,
@@ -21,8 +24,8 @@ export function selectImageStore(
     throw new Error(`IMAGE_STORE must be one of ${STORE_NAMES.join(", ")}`);
   }
   if (parsed.data.IMAGE_STORE === "fake") {
-    fake ??= new FakeImageStore();
-    return fake;
+    holder[FAKE_KEY] ??= new FakeImageStore();
+    return holder[FAKE_KEY];
   }
   return new BlobImageStore();
 }

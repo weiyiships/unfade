@@ -6,6 +6,7 @@ const job: RestorationJob = {
   restorationId: "r1",
   imageUrl: "blob://original",
   steps: [{ kind: "restore" }],
+  attempt: 1,
 };
 
 const START = new Date("2026-01-01T00:00:00Z");
@@ -44,6 +45,39 @@ describe("FakeProvider", () => {
     expect(await provider.getStatus(id)).toEqual({
       status: "failed",
       error: "Fake failure",
+    });
+  });
+
+  describe("failFirstAttempt (e2e retry path, #20)", () => {
+    it("fails a photo's first restoration", async () => {
+      const provider = new FakeProvider({
+        processingMs: 0,
+        failFirstAttempt: true,
+      });
+      const id = await provider.start({ ...job, attempt: 1 });
+      expect(await provider.getStatus(id)).toEqual({
+        status: "failed",
+        error: "Fake failure",
+      });
+    });
+
+    it("lets the retry succeed", async () => {
+      const provider = new FakeProvider({
+        processingMs: 0,
+        failFirstAttempt: true,
+      });
+      const id = await provider.start({ ...job, attempt: 2 });
+      expect(await provider.getStatus(id)).toMatchObject({
+        status: "succeeded",
+      });
+    });
+
+    it("is off by default", async () => {
+      const provider = new FakeProvider({ processingMs: 0 });
+      const id = await provider.start({ ...job, attempt: 1 });
+      expect(await provider.getStatus(id)).toMatchObject({
+        status: "succeeded",
+      });
     });
   });
 
