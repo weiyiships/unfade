@@ -24,18 +24,36 @@ Unfade deploys to Vercel through its GitHub integration (#6). `main` deploys to 
 | `SESSION_SECRET`        | Secret, Sensitive | Secret, Sensitive     | Team member      |
 | `IMAGE_STORE`           | Not set (`blob`)  | Not set (`blob`)      | Default          |
 | `BLOB_READ_WRITE_TOKEN` | Blob store        | Same Blob store       | Blob connection  |
+| `CRON_SECRET`           | Secret, Sensitive | Not needed            | Team member      |
 
 - Production, Preview, and Development share one Neon database: the integration sets a single `DATABASE_URL` for all three. PR previews and local dev therefore read and write production data. Give Preview its own database (for example, Neon branches per preview) before real users arrive.
 - Mark tokens **Sensitive** so they can't be read back from the dashboard.
 - `RESTORATION_PROVIDER=fake` on Preview keeps PR previews from spending Replicate credits. Switch a preview to `replicate` only for a deliberate live check, and add `REPLICATE_API_TOKEN` to Preview for it.
 - `SESSION_SECRET` signs the visitor cookie (and later the login cookie, #15). Without it, every route that reads or starts a session returns 500, including uploads. Generate one with `openssl rand -base64 48`, at least 32 characters, and use a different value per environment.
 - Like the database, all environments share one Blob store, so previews read and write production images.
+- `CRON_SECRET` protects the daily visitor cleanup (see [Cron jobs](#cron-jobs)). Generate one with `openssl rand -hex 32`: Vercel needs letters and digits only, and the route refuses anything shorter than 16. Preview doesn't need it, because Vercel runs crons only on production.
 - Add new variables to this table, to `.env.example`, and to `DEPLOY_ENV_VARS` in `src/test/deploy-config.test.ts` in the same PR.
 - Local development: `vercel env pull .env.local` copies the Development values. `.env*` files other than `.env.example` are git-ignored, and the test above checks that.
 
 ## Runtime
 
 Functions use the default Node.js runtime on Fluid Compute. Never add `export const runtime = "edge"`: the Edge runtime is deprecated, and the database driver and `server-only` modules expect Node.js. `src/test/deploy-config.test.ts` fails if any file under `src/` (or `next.config.ts`) sets it.
+
+## Cron jobs
+
+`vercel.json` schedules `GET /api/cron/cleanup-visitors` every day at 09:00 UTC (#18). It deletes:
+
+- visitor photos older than 24 hours, with their restorations, from Postgres and Blob
+- blobs under `originals/` and `results/` older than 24 hours that no row points to, such as an upload whose photo was never saved
+
+Account users' photos are never deleted.
+
+- **Production only.** Vercel doesn't run crons on preview deployments.
+- **Timing:** on the Hobby plan, a cron runs at most once a day and may start any time within the scheduled hour. A visitor photo can therefore live up to about 48 hours.
+- **Failures:** a failed run isn't retried, but the job is idempotent, so the next day's run finishes the work. The response body reports `photosDeleted`, `blobsDeleted`, and `leftoversDeleted`, plus `more` when the per-run limit of 1,000 photos was hit. Failures are logged as `cron.cleanup`.
+- **Without `CRON_SECRET`,** the route returns 500 and deletes nothing. A missing or wrong `Authorization: Bearer …` header gets 401.
+- **Running it by hand:** `curl -H "Authorization: Bearer $CRON_SECRET" https://<production-domain>/api/cron/cleanup-visitors`.
+- **Shared Blob store:** leftovers are judged against the database of the deployment that runs the job. That's safe while every environment shares one database and one Blob store. If Preview gets its own database (see above), give it its own Blob store too. Otherwise the production cleanup would delete Preview's images, including account users', once they're 24 hours old.
 
 ## Checking a preview
 
