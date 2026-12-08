@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BlobImageStore } from "./blob-image-store";
 import { FakeImageStore } from "./fake-image-store";
 import { selectImageStore } from "./select-image-store";
@@ -135,6 +135,21 @@ describe("selectImageStore", () => {
 
     expect(a).toBeInstanceOf(FakeImageStore);
     expect(selectImageStore({ IMAGE_STORE: "fake" })).toBe(a);
+  });
+
+  it("shares the fake store across separate copies of this module (#20)", async () => {
+    // `next dev` bundles each route on its own, so the upload route and
+    // POST /api/photos each load their own copy of this module. They must
+    // still see the same images.
+    vi.resetModules();
+    const first = await import("./select-image-store");
+    vi.resetModules();
+    const second = await import("./select-image-store");
+
+    expect(first).not.toBe(second);
+    expect(second.selectImageStore({ IMAGE_STORE: "fake" })).toBe(
+      first.selectImageStore({ IMAGE_STORE: "fake" }),
+    );
   });
 
   it("uses the private Vercel Blob store by default and for IMAGE_STORE=blob (#8)", () => {
