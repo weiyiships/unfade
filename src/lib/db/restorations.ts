@@ -45,6 +45,14 @@ export function parseStoredOptions(json: unknown): RestorationOptions {
   return result.data;
 }
 
+/** The same check for read-only views: invalid options come back as null. */
+export function parseStoredOptionsOrNull(
+  json: unknown,
+): RestorationOptions | null {
+  const result = restorationOptionsSchema.safeParse(json);
+  return result.success ? result.data : null;
+}
+
 /**
  * Status writes. Each checks the move with `transition()` (CLAUDE.md
  * decision 4) and only applies if the row is still in `from`, so a stale

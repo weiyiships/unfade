@@ -7,11 +7,7 @@ import { CompareImages } from "@/components/compare-images";
 import { RestorationSummary } from "@/components/restoration-summary";
 import { getDb } from "@/lib/db/client";
 import { findOwnedRestoration } from "@/lib/db/ownership";
-import {
-  InvalidStoredOptionsError,
-  parseStoredOptions,
-} from "@/lib/db/restorations";
-import type { RestorationOptions } from "@/lib/validation/restoration-options";
+import { parseStoredOptionsOrNull } from "@/lib/db/restorations";
 import { getOwnerFromCookies } from "@/lib/session/request-owner";
 
 export const metadata: Metadata = {
@@ -24,15 +20,6 @@ const uuid = z.uuid();
 
 const linkClass =
   "focus-visible:outline-foreground flex min-h-11 items-center self-start rounded-lg font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2";
-
-function optionsOrNull(json: unknown): RestorationOptions | null {
-  try {
-    return parseStoredOptions(json);
-  } catch (error) {
-    if (error instanceof InvalidStoredOptionsError) return null;
-    throw error;
-  }
-}
 
 /**
  * One past restoration, compared with its original (FR-6, #16). It only
@@ -62,7 +49,7 @@ export default async function RestorationPage({
       )}
       <h1 className="text-2xl font-semibold">Your restored photo</h1>
       <RestorationSummary
-        options={optionsOrNull(restoration.optionsJson)}
+        options={parseStoredOptionsOrNull(restoration.optionsJson)}
         createdAt={restoration.createdAt}
       />
       <CompareImages

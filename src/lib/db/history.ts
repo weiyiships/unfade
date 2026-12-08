@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { RestorationOptions } from "@/lib/validation/restoration-options";
-import { InvalidStoredOptionsError, parseStoredOptions } from "./restorations";
+import { parseStoredOptionsOrNull } from "./restorations";
 import { photos, restorations } from "./schema";
 import type { DbClient } from "./types";
 
@@ -15,15 +15,6 @@ export type HistoryEntry = {
   width: number;
   height: number;
 };
-
-function optionsOrNull(json: unknown): RestorationOptions | null {
-  try {
-    return parseStoredOptions(json);
-  } catch (error) {
-    if (error instanceof InvalidStoredOptionsError) return null;
-    throw error;
-  }
-}
 
 /**
  * A user's succeeded restorations, newest first. It takes a user id, not an
@@ -50,6 +41,6 @@ export async function listUserRestorations(
 
   return rows.map(({ optionsJson, ...row }) => ({
     ...row,
-    options: optionsOrNull(optionsJson),
+    options: parseStoredOptionsOrNull(optionsJson),
   }));
 }
