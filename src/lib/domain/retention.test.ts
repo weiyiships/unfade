@@ -30,9 +30,7 @@ describe("staleUnreferenced", () => {
   it("keeps blobs uploaded at or after the cutoff, such as an upload being saved now", () => {
     const atCutoff = blob("at", CUTOFF);
     const fresh = blob("fresh", NOW);
-    expect(staleUnreferenced([atCutoff, fresh], new Set(), CUTOFF)).toEqual(
-      [],
-    );
+    expect(staleUnreferenced([atCutoff, fresh], new Set(), CUTOFF)).toEqual([]);
   });
 
   it("keeps old blobs a row still points to", () => {
