@@ -60,3 +60,84 @@ test("upload, restore, compare, and download a photo", async ({ page }) => {
   expect(jpeg.name).toBe("grandma 1952-restored.jpg");
   expect([...jpeg.bytes.subarray(0, 3)]).toEqual(JPEG_SIGNATURE);
 });
+
+/** Touch input as the browser gets it from a finger (Chromium DevTools protocol). */
+async function touchDrag(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+) {
+  const cdp = await page.context().newCDPSession(page);
+  const steps = 8;
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [from],
+  });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        {
+          x: from.x + ((to.x - from.x) * i) / steps,
+          y: from.y + ((to.y - from.y) * i) / steps,
+        },
+      ],
+    });
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await cdp.detach();
+}
+
+// #59: the handle drawn on the photo looked like the control but did nothing.
+test("drag the comparison handle on the photo with a mouse and a finger", async ({
+  page,
+}) => {
+  await uploadPhoto(page);
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await waitForRestored(page);
+
+  const slider = page.getByRole("slider", { name: "Compare before and after" });
+  const frame = page.getByRole("region", { name: "Before and after" });
+  const handle = page.getByTestId("compare-divider").locator("> *").first();
+  await expect(slider).toHaveValue("50");
+
+  const box = await frame.boundingBox();
+  if (!box) throw new Error("the photo frame has no layout");
+  const xAt = (percent: number) => box.x + (box.width * percent) / 100;
+  const centerOf = async () => {
+    const h = await handle.boundingBox();
+    if (!h) throw new Error("the handle has no layout");
+    return { x: h.x + h.width / 2, y: h.y + h.height / 2 };
+  };
+
+  // Mouse.
+  let start = await centerOf();
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(xAt(25), start.y, { steps: 8 });
+  await page.mouse.up();
+  await expect(slider).toHaveValue("25");
+
+  // Touch.
+  start = await centerOf();
+  await touchDrag(page, start, { x: xAt(75), y: start.y });
+  await expect(slider).toHaveValue("75");
+
+  // A vertical swipe on the photo, away from the handle, still scrolls the
+  // page and leaves the divider alone.
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await touchDrag(
+    page,
+    { x: xAt(15), y: box.y + box.height - 10 },
+    { x: xAt(15), y: box.y + 10 },
+  );
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(scrollBefore);
+  await expect(slider).toHaveValue("75");
+
+  await expectNoAxeViolations(page);
+});

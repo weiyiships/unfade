@@ -89,6 +89,77 @@ describe("CompareImages slider", () => {
   });
 });
 
+describe("CompareImages drag handle (#59)", () => {
+  /** The round handle drawn on the divider, in the middle of the photo. */
+  function handle() {
+    const node = screen.getByTestId("compare-divider").firstElementChild;
+    if (!(node instanceof HTMLElement)) throw new Error("no handle");
+    return node;
+  }
+
+  /** Lays the zoom layer out 200px wide from x = 100, as a browser would. */
+  function layOutPhoto() {
+    const layer = screen.getByTestId("zoom-layer");
+    layer.getBoundingClientRect = () => new DOMRect(100, 0, 200, 150);
+  }
+
+  function dragHandle(...xs: number[]) {
+    const [start, ...moves] = xs;
+    fireEvent.pointerDown(handle(), { pointerId: 1, clientX: start });
+    for (const clientX of moves) {
+      fireEvent.pointerMove(handle(), { pointerId: 1, clientX });
+    }
+    fireEvent.pointerUp(handle(), { pointerId: 1 });
+  }
+
+  it("moves the divider, the restored layer, and the range input when dragged", () => {
+    setup();
+    layOutPhoto();
+
+    // 150px into a 200px photo is 75%.
+    dragHandle(200, 220, 250);
+
+    expect(slider()).toHaveValue("75");
+    expect(restored().style.clipPath).toBe("inset(0 0 0 75%)");
+    expect(screen.getByTestId("compare-divider").style.left).toBe("75%");
+  });
+
+  it("stops following the pointer once it is released", () => {
+    setup();
+    layOutPhoto();
+
+    dragHandle(200, 250);
+    fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 120 });
+
+    expect(slider()).toHaveValue("75");
+  });
+
+  it("stays between 0 and 100 when dragged past the photo's edges", () => {
+    setup();
+    layOutPhoto();
+
+    dragHandle(200, 0);
+    expect(slider()).toHaveValue("0");
+
+    dragHandle(100, 900);
+    expect(slider()).toHaveValue("100");
+  });
+
+  it("takes over touch drags only on the handle, so the photo still scrolls and pans", () => {
+    setup();
+
+    expect(handle()).toHaveClass("touch-none");
+    // A 44px target, like every other control.
+    expect(handle()).toHaveClass("size-11");
+    expect(screen.getByTestId("compare-divider")).toHaveClass(
+      "pointer-events-none",
+    );
+    expect(
+      screen.getByRole("region", { name: "Before and after" }),
+    ).not.toHaveClass("touch-none");
+  });
+});
+
 describe("CompareImages side-by-side view", () => {
   const viewButton = (name: string) =>
     within(screen.getByRole("group", { name: "Comparison view" })).getByRole(
