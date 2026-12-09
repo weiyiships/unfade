@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectNoAxeViolations } from "@/test/axe";
 import { CompareImages } from "./compare-images";
 
@@ -90,6 +90,15 @@ describe("CompareImages slider", () => {
 });
 
 describe("CompareImages drag handle (#59)", () => {
+  // jsdom has no pointer capture; browsers route the drag's moves to the
+  // handle with it.
+  beforeAll(() => {
+    HTMLElement.prototype.setPointerCapture = () => {};
+  });
+  afterAll(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "setPointerCapture");
+  });
+
   /** The round handle drawn on the divider, in the middle of the photo. */
   function handle() {
     const node = screen.getByTestId("compare-divider").firstElementChild;

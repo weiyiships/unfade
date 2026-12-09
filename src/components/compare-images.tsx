@@ -34,7 +34,9 @@ function frameProps(zoomed: boolean, label: string) {
  *   its right. The divider is a native range input, so mouse, touch, and
  *   keyboard (arrows, Home, End, Page Up/Down) work with no extra code. It sits
  *   under the photo rather than over it, so dragging on the photo still
- *   scrolls the page and pans a zoomed photo.
+ *   scrolls the page and pans a zoomed photo. The handle on the divider can
+ *   also be dragged with a mouse or finger (#59); only the handle takes over
+ *   touch drags.
  * - Side-by-side view: "Before" and "After" columns that scroll together.
  * - Zoom (1×, 2×, 4×) enlarges both photos; pan by scrolling. Switching views
  *   keeps the zoom and the divider position.
@@ -59,6 +61,18 @@ export function CompareImages({
   // which would make the photo jump while dragging.
   const positionRef = useRef(position);
   positionRef.current = position;
+  const sliderLayer = useRef<HTMLDivElement | null>(null);
+  const dragging = useRef(false);
+
+  /** Moves the divider to a pointer's x, measured across the whole (zoomed) photo. */
+  function dragTo(clientX: number) {
+    const layer = sliderLayer.current;
+    if (!layer) return;
+    const { left, width } = layer.getBoundingClientRect();
+    if (width <= 0) return;
+    const percent = Math.round(((clientX - left) / width) * 100);
+    setPosition(Math.min(100, Math.max(0, percent)));
+  }
 
   // When zoom changes in slider view, scroll so the divider is centered;
   // otherwise a zoomed frame starts at the left edge with the divider (and the
@@ -145,6 +159,7 @@ export function CompareImages({
           <div {...frameProps(zoomed, "Before and after")} ref={sliderFrame}>
             <div
               data-testid="zoom-layer"
+              ref={sliderLayer}
               className="relative"
               style={layerStyle}
             >
@@ -170,8 +185,29 @@ export function CompareImages({
                 className="bg-background ring-foreground/20 pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 ring-1"
                 style={{ left: `${position}%` }}
               >
-                <span className="bg-background text-foreground absolute top-1/2 left-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border shadow-sm">
-                  <ChevronsLeftRightIcon className="size-4" />
+                {/* Pointer-only drag target (#59); the range input below stays
+                    the accessible control. touch-none on the handle alone, so
+                    swipes elsewhere on the photo still scroll and pan. */}
+                <span
+                  className="pointer-events-auto absolute top-1/2 left-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center"
+                  onPointerDown={(event) => {
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    dragging.current = true;
+                    dragTo(event.clientX);
+                  }}
+                  onPointerMove={(event) => {
+                    if (dragging.current) dragTo(event.clientX);
+                  }}
+                  onPointerUp={() => {
+                    dragging.current = false;
+                  }}
+                  onPointerCancel={() => {
+                    dragging.current = false;
+                  }}
+                >
+                  <span className="bg-background text-foreground flex size-7 items-center justify-center rounded-md border shadow-sm">
+                    <ChevronsLeftRightIcon className="size-4" />
+                  </span>
                 </span>
               </div>
             </div>
