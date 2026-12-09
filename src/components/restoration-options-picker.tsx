@@ -70,7 +70,7 @@ export function RestorationOptionsPicker({
       aria-describedby={error ? errorId : undefined}
       className="flex w-full flex-col gap-2"
     >
-      <legend className="mb-2 text-base font-semibold">
+      <legend className="mb-2 text-sm font-semibold">
         Restoration options
       </legend>
 
@@ -82,7 +82,7 @@ export function RestorationOptionsPicker({
           <label
             key={flag}
             htmlFor={inputId}
-            className="border-foreground/15 has-[:checked]:border-foreground/60 has-[:focus-visible]:outline-foreground flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
+            className="border-border has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:outline-accent flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
           >
             <input
               id={inputId}
@@ -93,13 +93,13 @@ export function RestorationOptionsPicker({
               onChange={(event) =>
                 emit({ ...value, [flag]: event.currentTarget.checked })
               }
-              className="accent-foreground mt-0.5 size-5 shrink-0 focus-visible:outline-none"
+              className="accent-accent mt-0.5 size-5 shrink-0 focus-visible:outline-none"
             />
             <span className="flex flex-col gap-0.5">
               <span id={labelId} className="text-sm font-medium">
                 {OPTION_LABELS[flag]}
               </span>
-              <span id={descriptionId} className="text-foreground/70 text-sm">
+              <span id={descriptionId} className="text-muted text-sm">
                 {OPTION_DESCRIPTIONS[flag]}
               </span>
             </span>
@@ -111,16 +111,13 @@ export function RestorationOptionsPicker({
         role="radiogroup"
         aria-labelledby={upscaleLabelId}
         aria-describedby={upscaleDescriptionId}
-        className="border-foreground/15 flex flex-col gap-2 rounded-lg border p-3"
+        className="border-border flex flex-col gap-2 rounded-xl border p-3"
       >
         <span className="flex flex-col gap-0.5">
           <span id={upscaleLabelId} className="text-sm font-medium">
             {OPTION_LABELS.upscale}
           </span>
-          <span
-            id={upscaleDescriptionId}
-            className="text-foreground/70 text-sm"
-          >
+          <span id={upscaleDescriptionId} className="text-muted text-sm">
             {OPTION_DESCRIPTIONS.upscale}
           </span>
         </span>
@@ -128,7 +125,7 @@ export function RestorationOptionsPicker({
           {UPSCALE_CHOICES.map((choice) => (
             <label
               key={choice.value}
-              className="border-foreground/15 has-[:checked]:bg-foreground has-[:checked]:text-background has-[:focus-visible]:outline-foreground flex min-h-11 cursor-pointer items-center justify-center rounded-md border text-sm font-medium has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
+              className="border-border has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:focus-visible]:outline-accent flex min-h-11 cursor-pointer items-center justify-center rounded-full border text-sm font-medium has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
             >
               <input
                 type="radio"

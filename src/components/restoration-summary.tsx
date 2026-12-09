@@ -26,7 +26,7 @@ export function RestorationSummary({
       <p className="font-medium">
         {options ? describeOptions(options).join(" · ") : "Options unavailable"}
       </p>
-      <p className="text-foreground/70">
+      <p className="text-muted">
         <time dateTime={createdAt.toISOString()}>
           {formatRestorationDate(createdAt)}
         </time>

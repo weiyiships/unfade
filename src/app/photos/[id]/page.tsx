@@ -32,8 +32,8 @@ export default async function PhotoPage({
   if (!photo) notFound();
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 sm:p-8">
-      <h1 className="text-2xl font-semibold">Restore your photo</h1>
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
+      <h1 className="text-3xl font-bold tracking-tight">Restore your photo</h1>
       <RestorePanel
         photoId={photo.id}
         originalImageUrl={`/api/photos/${photo.id}/image`}

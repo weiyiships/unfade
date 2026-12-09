@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 /** Logs out (FR-7) and re-renders the page as a visitor. */
-export function LogoutButton() {
+export function LogoutButton({ className = "" }: { className?: string }) {
   const router = useRouter();
   const [sending, setSending] = useState(false);
 
@@ -24,7 +24,7 @@ export function LogoutButton() {
       type="button"
       onClick={logOut}
       disabled={sending}
-      className="focus-visible:outline-foreground min-h-11 rounded-lg px-3 text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60"
+      className={`${className} disabled:opacity-60`}
     >
       Log out
     </button>

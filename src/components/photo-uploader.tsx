@@ -10,6 +10,7 @@ import {
 } from "@/lib/domain/upload-validation";
 import { newUploadPathname } from "@/lib/validation/upload";
 import { readImageSize } from "./read-image-size";
+import { alertBox, primaryButton, secondaryButton } from "./ui-classes";
 
 type Size = { width: number; height: number };
 
@@ -157,17 +158,33 @@ export function PhotoUploader() {
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-6 text-center ${
+        className={`flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-colors ${
           dragging
-            ? "border-foreground bg-foreground/5"
-            : "border-foreground/30"
+            ? "border-accent bg-accent-soft"
+            : "border-border bg-surface-muted"
         }`}
       >
-        <p className="text-base">Drag a photo here, or</p>
+        <span
+          aria-hidden="true"
+          className="border-border bg-surface text-accent flex size-12 items-center justify-center rounded-full border shadow-sm"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="size-5"
+          >
+            <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+          </svg>
+        </span>
+        <p className="text-base font-semibold">Drag a photo here, or</p>
         <label
           htmlFor={inputId}
-          className={`bg-foreground text-background has-[:focus-visible]:outline-foreground flex min-h-11 items-center rounded-lg px-4 text-base font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${
-            busy ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+          className={`${primaryButton} has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${
+            busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"
           }`}
         >
           Choose a photo
@@ -186,7 +203,7 @@ export function PhotoUploader() {
             }}
           />
         </label>
-        <p id={hintId} className="text-foreground/70 text-sm">
+        <p id={hintId} className="text-muted text-sm">
           JPEG, PNG, or WebP, up to 10 MB. On a phone you can also take a photo.
         </p>
       </div>
@@ -197,25 +214,35 @@ export function PhotoUploader() {
         <img
           src={previewUrl}
           alt="Your photo"
-          className="h-auto max-h-96 w-full rounded-lg object-contain"
+          className="border-border bg-surface-muted h-auto max-h-96 w-full rounded-xl border object-contain"
         />
       )}
 
-      <p role="status" aria-live="polite" className="text-sm">
+      {state.phase === "uploading" && (
+        // Visual only: the status line below announces the same percentage.
+        <div
+          aria-hidden="true"
+          className="bg-surface-muted h-1.5 w-full overflow-hidden rounded-full"
+        >
+          <div
+            className="bg-accent h-full rounded-full transition-[width]"
+            style={{ width: `${state.percent}%` }}
+          />
+        </div>
+      )}
+
+      <p role="status" aria-live="polite" className="text-muted text-sm">
         {state.phase === "uploading" && `Uploading… ${state.percent}%`}
         {state.phase === "done" && "Uploaded. Opening your photo…"}
       </p>
 
       {(state.phase === "invalid" || state.phase === "failed") && (
-        <div
-          role="alert"
-          className="border-danger/40 text-danger flex flex-col gap-3 rounded-lg border p-3 text-sm"
-        >
+        <div role="alert" className={alertBox}>
           <p>{state.message}</p>
           {state.phase === "failed" && state.retry && (
             <button
               type="button"
-              className="border-foreground/30 text-foreground focus-visible:outline-foreground min-h-11 self-start rounded-lg border px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+              className={`${secondaryButton} self-start`}
               onClick={() => {
                 const { retry } = state;
                 if (retry) void send(retry.file, retry.size, state.previewUrl);
