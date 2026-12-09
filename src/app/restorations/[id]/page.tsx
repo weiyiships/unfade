@@ -9,6 +9,7 @@ import {
   formatRestorationDate,
   RestorationSummary,
 } from "@/components/restoration-summary";
+import { card, secondaryButton, textLink } from "@/components/ui-classes";
 import { getDb } from "@/lib/db/client";
 import { findOwnedRestoration } from "@/lib/db/ownership";
 import { parseStoredOptionsOrNull } from "@/lib/db/restorations";
@@ -22,8 +23,7 @@ export const metadata: Metadata = {
 
 const uuid = z.uuid();
 
-const linkClass =
-  "focus-visible:outline-foreground flex min-h-11 items-center self-start rounded-lg font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2";
+const backLinkClass = `${textLink} flex min-h-11 items-center self-start text-sm`;
 
 /**
  * One past restoration, compared with its original (FR-6, #16). It only
@@ -45,31 +45,39 @@ export default async function RestorationPage({
   if (restoration.status !== "succeeded") redirect(`/photos/${photo.id}`);
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 sm:p-8">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-8">
       {owner?.kind === "user" && (
-        <Link href="/my-photos" className={linkClass}>
+        <Link href="/my-photos" className={backLinkClass}>
           Back to My photos
         </Link>
       )}
-      <h1 className="text-2xl font-semibold">Your restored photo</h1>
-      <RestorationSummary
-        options={parseStoredOptionsOrNull(restoration.optionsJson)}
-        createdAt={restoration.createdAt}
-      />
-      <CompareImages
-        originalSrc={`/api/photos/${photo.id}/image`}
-        restoredSrc={`/api/restorations/${restoration.id}/image`}
-      />
-      <Link href={`/photos/${photo.id}`} className={linkClass}>
-        Restore again with different options
-      </Link>
-      {owner?.kind === "user" && (
-        <DeleteRestorationButton
-          restorationId={restoration.id}
-          label={`restored photo from ${formatRestorationDate(restoration.createdAt)}`}
-          redirectTo="/my-photos"
+      <div className="flex flex-col gap-2">
+        <h1 className="text-3xl font-bold tracking-tight">
+          Your restored photo
+        </h1>
+        <RestorationSummary
+          options={parseStoredOptionsOrNull(restoration.optionsJson)}
+          createdAt={restoration.createdAt}
         />
-      )}
+      </div>
+      <div className={`${card} p-3 sm:p-4`}>
+        <CompareImages
+          originalSrc={`/api/photos/${photo.id}/image`}
+          restoredSrc={`/api/restorations/${restoration.id}/image`}
+        />
+      </div>
+      <div className="flex flex-wrap items-start gap-3">
+        <Link href={`/photos/${photo.id}`} className={secondaryButton}>
+          Restore again with different options
+        </Link>
+        {owner?.kind === "user" && (
+          <DeleteRestorationButton
+            restorationId={restoration.id}
+            label={`restored photo from ${formatRestorationDate(restoration.createdAt)}`}
+            redirectTo="/my-photos"
+          />
+        )}
+      </div>
     </main>
   );
 }

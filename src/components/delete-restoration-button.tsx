@@ -3,11 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAnnounceDeleted } from "./deletion-status";
+import { focusRing } from "./ui-classes";
 
 type Step = "idle" | "confirming" | "deleting" | "failed";
 
-const button =
-  "focus-visible:outline-foreground min-h-11 rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60";
+const button = `${focusRing} min-h-11 rounded-full px-4 text-sm font-medium transition-colors disabled:opacity-60`;
+const outline = "border-border bg-surface hover:bg-surface-muted border";
 
 /**
  * Deletes a restoration after an inline confirm step (FR-6, #17). The first
@@ -76,7 +77,7 @@ export function DeleteRestorationButton({
         type="button"
         aria-label={`Delete ${label}`}
         onClick={() => goTo("confirming")}
-        className={`${button} border-foreground/30 self-start border`}
+        className={`${button} ${outline} hover:text-danger self-start`}
       >
         Delete
       </button>
@@ -99,7 +100,7 @@ export function DeleteRestorationButton({
           type="button"
           onClick={confirmDelete}
           disabled={deleting}
-          className={`${button} bg-foreground text-background`}
+          className={`${button} bg-danger text-background hover:opacity-90`}
         >
           {deleting ? "Deleting…" : "Yes, delete"}
         </button>
@@ -108,7 +109,7 @@ export function DeleteRestorationButton({
           type="button"
           onClick={() => goTo("idle")}
           disabled={deleting}
-          className={`${button} border-foreground/30 border`}
+          className={`${button} ${outline}`}
         >
           Cancel
         </button>

@@ -8,6 +8,7 @@ import {
   formatRestorationDate,
   RestorationSummary,
 } from "@/components/restoration-summary";
+import { card, focusRing, primaryButton } from "@/components/ui-classes";
 import { getDb } from "@/lib/db/client";
 import { listUserRestorations } from "@/lib/db/history";
 import { getOwnerFromCookies } from "@/lib/session/request-owner";
@@ -17,9 +18,6 @@ export const metadata: Metadata = {
   // Private pages: keep them out of search results.
   robots: { index: false, follow: false },
 };
-
-const focusRing =
-  "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2";
 
 /**
  * A logged-in user's past restorations, newest first (FR-6, #16). Visitors
@@ -31,39 +29,45 @@ export default async function MyPhotosPage() {
   const entries = await listUserRestorations(getDb(), owner.userId);
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 sm:p-8">
-      {/* Focusable, so a delete can move focus here when its entry goes. */}
-      <h1
-        id="my-photos-heading"
-        tabIndex={-1}
-        className="text-2xl font-semibold focus:outline-none"
-      >
-        My photos
-      </h1>
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        {/* Focusable, so a delete can move focus here when its entry goes. */}
+        <h1
+          id="my-photos-heading"
+          tabIndex={-1}
+          className="text-3xl font-bold tracking-tight focus:outline-none"
+        >
+          My photos
+        </h1>
+        {entries.length > 0 && (
+          <Link href="/" className={primaryButton}>
+            Restore another photo
+          </Link>
+        )}
+      </div>
 
       {/* Around both branches: deleting the last entry shows the empty
           state, and the announcement must survive that. */}
       <DeletionStatusProvider focusTargetId="my-photos-heading">
         {entries.length === 0 ? (
-          <div className="flex flex-col items-start gap-3">
-            <p>No restored photos yet.</p>
-            <Link
-              href="/"
-              className={`bg-foreground text-background flex min-h-11 items-center rounded-lg px-4 font-medium ${focusRing}`}
-            >
+          <div
+            className={`${card} flex flex-col items-center gap-3 border-dashed px-4 py-12 text-center`}
+          >
+            <p className="text-muted">No restored photos yet.</p>
+            <Link href="/" className={primaryButton}>
               Restore a photo
             </Link>
           </div>
         ) : (
-          <ol className="flex flex-col gap-3">
+          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {entries.map((entry) => (
               <li
                 key={entry.id}
-                className="border-foreground/15 flex flex-col gap-3 rounded-lg border p-3"
+                className={`${card} flex flex-col gap-3 overflow-hidden p-3`}
               >
                 <Link
                   href={`/restorations/${entry.id}`}
-                  className={`hover:bg-foreground/5 -m-1 flex items-center gap-4 rounded-md p-1 ${focusRing}`}
+                  className={`hover:bg-surface-muted -m-1 flex flex-col gap-3 rounded-xl p-1 transition-colors ${focusRing}`}
                 >
                   {/* A plain img, not next/image: the optimizer would fetch the
                     image server-side without the owner's cookie and get a 404.
@@ -77,7 +81,7 @@ export default async function MyPhotosPage() {
                     decoding="async"
                     width={entry.width}
                     height={entry.height}
-                    className="bg-foreground/5 size-20 shrink-0 rounded-md object-cover"
+                    className="bg-surface-muted aspect-[4/3] h-auto w-full rounded-lg object-cover"
                   />
                   <RestorationSummary
                     options={entry.options}

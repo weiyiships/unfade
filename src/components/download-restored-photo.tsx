@@ -1,4 +1,5 @@
 import { DOWNLOAD_FORMATS } from "@/lib/validation/download";
+import { primaryButton, secondaryButton } from "./ui-classes";
 
 const LABELS = { png: "Download PNG", jpeg: "Download JPEG" } as const;
 
@@ -23,7 +24,7 @@ export function DownloadRestoredPhoto({
           key={format}
           href={`/api/restorations/${encodeURIComponent(restorationId)}/download?format=${format}`}
           download
-          className="border-foreground/30 text-foreground focus-visible:outline-foreground flex min-h-11 items-center justify-center rounded-lg border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={format === "png" ? primaryButton : secondaryButton}
         >
           {LABELS[format]}
         </a>

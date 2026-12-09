@@ -5,9 +5,14 @@ import { type UIEvent, useEffect, useId, useRef, useState } from "react";
 export const ZOOM_LEVELS = [1, 2, 4] as const;
 export type CompareMode = "slider" | "side-by-side";
 
-const BUTTON =
-  "border-foreground/30 focus-visible:outline-foreground min-h-11 rounded-lg border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
-const PRESSED = "bg-foreground text-background border-foreground";
+const BUTTON_BASE =
+  "focus-visible:outline-accent min-h-11 rounded-full border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
+const BUTTON = `${BUTTON_BASE} border-border bg-surface hover:bg-surface-muted`;
+const PRESSED = `${BUTTON_BASE} border-accent bg-accent text-accent-foreground hover:bg-accent-hover`;
+/** "Before" and "Restored" under the slider photo, on its two sides. */
+const TAG_BASE = "text-xs font-semibold tracking-wider uppercase";
+const TAG = `${TAG_BASE} text-muted`;
+const TAG_RESTORED = `${TAG_BASE} text-accent`;
 
 /** A photo frame: scrolls (and takes keyboard focus) only when zoomed in. */
 function frameProps(zoomed: boolean, label: string) {
@@ -15,7 +20,7 @@ function frameProps(zoomed: boolean, label: string) {
     role: "region",
     "aria-label": label,
     tabIndex: zoomed ? 0 : undefined,
-    className: `relative w-full rounded-lg focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 ${
+    className: `relative w-full rounded-xl focus-visible:outline-accent focus-visible:outline-2 focus-visible:outline-offset-2 ${
       zoomed ? "max-h-[70vh] overflow-auto" : "overflow-hidden"
     }`,
   } as const;
@@ -97,7 +102,7 @@ export function CompareImages({
               key={value}
               type="button"
               aria-pressed={mode === value}
-              className={`${BUTTON} ${mode === value ? PRESSED : ""}`}
+              className={mode === value ? PRESSED : BUTTON}
               onClick={() => setMode(value)}
             >
               {label}
@@ -161,10 +166,29 @@ export function CompareImages({
               <div
                 data-testid="compare-divider"
                 aria-hidden="true"
-                className="bg-background pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 shadow-[0_0_0_1px_var(--foreground)]"
+                className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.35)]"
                 style={{ left: `${position}%` }}
-              />
+              >
+                <span className="absolute top-1/2 left-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-black/20 bg-white text-stone-700 shadow-lg">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="size-4"
+                  >
+                    <path d="M9 6l-6 6 6 6M15 6l6 6-6 6" />
+                  </svg>
+                </span>
+              </div>
             </div>
+          </div>
+          {/* Visual only: the range input below names both sides for screen readers. */}
+          <div aria-hidden="true" className="flex justify-between px-1">
+            <span className={TAG}>Before</span>
+            <span className={TAG_RESTORED}>Restored</span>
           </div>
 
           <input
@@ -176,7 +200,7 @@ export function CompareImages({
             aria-label="Compare before and after"
             aria-valuetext={`${position}% original, ${100 - position}% restored`}
             onChange={(event) => setPosition(Number(event.target.value))}
-            className="accent-foreground focus-visible:outline-foreground min-h-11 w-full touch-pan-y rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="accent-accent focus-visible:outline-accent min-h-11 w-full touch-pan-y rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
           />
         </>
       ) : (
@@ -209,7 +233,10 @@ export function CompareImages({
                   />
                 </div>
               </div>
-              <figcaption id={id} className="text-center text-sm font-medium">
+              <figcaption
+                id={id}
+                className={`text-center ${caption === "After" ? TAG_RESTORED : TAG}`}
+              >
                 {caption}
               </figcaption>
             </figure>
