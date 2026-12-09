@@ -79,7 +79,7 @@ These follow from the PRD and from platform limits. Change one only by updating 
 - Server Components by default; add `"use client"` only for interactive pieces (upload dropzone, comparison slider, polling).
 - Route handlers stay thin: parse → call `lib` → map the result to an HTTP response. Errors return `{ error: { code, message } }` with the correct status code.
 - Database access only through `src/lib/db`. Schema changes go through drizzle-kit migrations; never edit an applied migration.
-- UI is mobile-first at 375px with light and dark mode via theme tokens; don't ship stock shadcn/ui styling.
+- UI is mobile-first at 375px, built from shadcn/ui components (`src/components/ui/`, `radix-nova` style, neutral tokens in `globals.css`; add more with `npx shadcn@latest add <name>`). Use the theme tokens (`bg-background`, `text-muted-foreground`, `bg-primary`, ...), never raw colors. Dark mode follows `prefers-color-scheme`, not a `.dark` class. Local changes to the generated components: controls keep a 44px minimum (`min-h-11`), light `--muted-foreground` and `--destructive` are darker than shadcn's to pass WCAG AA, and `DecorativeSpinner` adds no extra status region.
 - Git: branch `<type>/<issue>-<description>` off `main`; Conventional Commits ending in the issue number, e.g. `feat(restoration): add replicate provider (#12)`.
 
 ## Testing strategy

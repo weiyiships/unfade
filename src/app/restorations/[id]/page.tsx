@@ -1,3 +1,4 @@
+import { ArrowLeftIcon, RotateCcwIcon } from "lucide-react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -9,7 +10,8 @@ import {
   formatRestorationDate,
   RestorationSummary,
 } from "@/components/restoration-summary";
-import { card, secondaryButton, textLink } from "@/components/ui-classes";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { getDb } from "@/lib/db/client";
 import { findOwnedRestoration } from "@/lib/db/ownership";
 import { parseStoredOptionsOrNull } from "@/lib/db/restorations";
@@ -22,8 +24,6 @@ export const metadata: Metadata = {
 };
 
 const uuid = z.uuid();
-
-const backLinkClass = `${textLink} flex min-h-11 items-center self-start text-sm`;
 
 /**
  * One past restoration, compared with its original (FR-6, #16). It only
@@ -45,14 +45,17 @@ export default async function RestorationPage({
   if (restoration.status !== "succeeded") redirect(`/photos/${photo.id}`);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-8">
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
       {owner?.kind === "user" && (
-        <Link href="/my-photos" className={backLinkClass}>
-          Back to My photos
-        </Link>
+        <Button variant="ghost" asChild className="-ml-2.5 self-start">
+          <Link href="/my-photos">
+            <ArrowLeftIcon aria-hidden="true" />
+            Back to My photos
+          </Link>
+        </Button>
       )}
-      <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold tracking-tight">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
           Your restored photo
         </h1>
         <RestorationSummary
@@ -60,16 +63,21 @@ export default async function RestorationPage({
           createdAt={restoration.createdAt}
         />
       </div>
-      <div className={`${card} p-3 sm:p-4`}>
-        <CompareImages
-          originalSrc={`/api/photos/${photo.id}/image`}
-          restoredSrc={`/api/restorations/${restoration.id}/image`}
-        />
-      </div>
-      <div className="flex flex-wrap items-start gap-3">
-        <Link href={`/photos/${photo.id}`} className={secondaryButton}>
-          Restore again with different options
-        </Link>
+      <Card>
+        <CardContent>
+          <CompareImages
+            originalSrc={`/api/photos/${photo.id}/image`}
+            restoredSrc={`/api/restorations/${restoration.id}/image`}
+          />
+        </CardContent>
+      </Card>
+      <div className="flex flex-wrap items-start gap-2">
+        <Button variant="outline" asChild>
+          <Link href={`/photos/${photo.id}`}>
+            <RotateCcwIcon aria-hidden="true" />
+            Restore again with different options
+          </Link>
+        </Button>
         {owner?.kind === "user" && (
           <DeleteRestorationButton
             restorationId={restoration.id}

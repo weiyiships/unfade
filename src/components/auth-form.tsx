@@ -8,10 +8,19 @@ import {
   signupSchema,
 } from "@/lib/validation/auth";
 import { apiErrorSchema } from "@/lib/validation/restoration-view";
-import { input, primaryButton } from "./ui-classes";
+import { Button } from "./ui/button";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "./ui/field";
+import { Input } from "./ui/input";
+import { DecorativeSpinner } from "./ui/spinner";
 
 type Mode = "signup" | "login";
-type Field = "name" | "email" | "password";
+type FieldName = "name" | "email" | "password";
 
 const COPY = {
   signup: { submit: "Sign up", url: "/api/auth/signup" },
@@ -20,16 +29,15 @@ const COPY = {
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 
-const inputClass = input;
-
 /** Signup and login forms (FR-7). Validates with the shared schemas first. */
 export function AuthForm({ mode }: { mode: Mode }) {
   const router = useRouter();
   const id = useId();
   const errorId = `${id}-error`;
-  const [error, setError] = useState<{ message: string; field?: Field } | null>(
-    null,
-  );
+  const [error, setError] = useState<{
+    message: string;
+    field?: FieldName;
+  } | null>(null);
   const [sending, setSending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -85,72 +93,69 @@ export function AuthForm({ mode }: { mode: Mode }) {
     }
   }
 
-  const fieldProps = (field: Field) => ({
+  const fieldProps = (field: FieldName) => ({
     "aria-invalid": error?.field === field ? true : undefined,
     "aria-describedby": error?.field === field ? errorId : undefined,
   });
 
   return (
-    <form noValidate onSubmit={submit} className="flex w-full flex-col gap-4">
-      {mode === "signup" && (
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Name
-          <input
-            name="name"
-            autoComplete="name"
-            className={inputClass}
-            {...fieldProps("name")}
+    <form noValidate onSubmit={submit} className="w-full">
+      <FieldGroup>
+        {mode === "signup" && (
+          <Field>
+            <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+            <Input
+              id={`${id}-name`}
+              name="name"
+              autoComplete="name"
+              {...fieldProps("name")}
+            />
+          </Field>
+        )}
+        <Field>
+          <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
+          <Input
+            id={`${id}-email`}
+            name="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            {...fieldProps("email")}
           />
-        </label>
-      )}
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Email
-        <input
-          name="email"
-          type="email"
-          autoComplete="email"
-          inputMode="email"
-          className={inputClass}
-          {...fieldProps("email")}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        Password
-        <input
-          name="password"
-          type="password"
-          autoComplete={mode === "signup" ? "new-password" : "current-password"}
-          className={inputClass}
-          aria-describedby={
-            [
-              mode === "signup" ? `${id}-hint` : "",
-              error?.field === "password" ? errorId : "",
-            ]
-              .filter(Boolean)
-              .join(" ") || undefined
-          }
-          aria-invalid={error?.field === "password" ? true : undefined}
-        />
-      </label>
-      {mode === "signup" && (
-        <p id={`${id}-hint`} className="text-muted -mt-3 text-sm">
-          At least {PASSWORD_MIN_LENGTH} characters.
-        </p>
-      )}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${id}-password`}>Password</FieldLabel>
+          <Input
+            id={`${id}-password`}
+            name="password"
+            type="password"
+            autoComplete={
+              mode === "signup" ? "new-password" : "current-password"
+            }
+            aria-describedby={
+              [
+                mode === "signup" ? `${id}-hint` : "",
+                error?.field === "password" ? errorId : "",
+              ]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+            aria-invalid={error?.field === "password" ? true : undefined}
+          />
+          {mode === "signup" && (
+            <FieldDescription id={`${id}-hint`}>
+              At least {PASSWORD_MIN_LENGTH} characters.
+            </FieldDescription>
+          )}
+        </Field>
 
-      {error && (
-        <p id={errorId} role="alert" className="text-danger text-sm">
-          {error.message}
-        </p>
-      )}
+        {error && <FieldError id={errorId}>{error.message}</FieldError>}
 
-      <button
-        type="submit"
-        disabled={sending}
-        className={`${primaryButton} w-full`}
-      >
-        {COPY[mode].submit}
-      </button>
+        <Button type="submit" disabled={sending} className="w-full">
+          {sending && <DecorativeSpinner />}
+          {COPY[mode].submit}
+        </Button>
+      </FieldGroup>
     </form>
   );
 }

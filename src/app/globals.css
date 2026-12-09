@@ -1,64 +1,101 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
 /*
- * Theme tokens. A warm "old paper" palette with an amber accent, in light and
- * dark mode. Components use only these tokens (bg-surface, text-muted,
- * border-border, bg-accent, ...), never raw colors, so both modes stay in
- * step. Text pairs meet WCAG AA contrast:
- *   light: muted #57534e on surface #ffffff ≈ 7.6:1; accent #b45309 ≈ 5.0:1
- *   dark:  muted #a8a29e on surface #1c1917 ≈ 6.6:1; accent-foreground on
- *          accent #f59e0b ≈ 8.9:1
+ * Design tokens: shadcn/ui's neutral theme (radix-nova style, components.json).
+ * Components use only these tokens (bg-background, text-muted-foreground,
+ * border-border, bg-primary, ...), never raw colors.
+ *
+ * Dark mode follows the system setting, so `dark:` is a media query rather
+ * than shadcn's default `.dark` class: there is no theme switch, and the
+ * page never flashes the wrong theme before hydration.
  */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
 :root {
-  /* Native controls (checkboxes, scrollbars) follow the mode too. */
+  /* Native controls (file input, scrollbars) follow the mode too. */
   color-scheme: light dark;
-  --background: #faf7f2;
-  --foreground: #1c1917;
-  --surface: #ffffff;
-  --surface-muted: #f3eee6;
-  --border: #e4ddd2;
-  --muted: #57534e;
-  --accent: #b45309;
-  --accent-hover: #92400e;
-  --accent-foreground: #ffffff;
-  --accent-soft: #fef3c7;
-  --danger: #b42318;
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /* Darker than shadcn's 0.556, which is 4.3:1 on muted and selected-card
+     backgrounds; 0.52 keeps every pair at WCAG AA (≥ 4.5:1). */
+  --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  /* Red 700 rather than shadcn's red 600, which is 4.0:1 as button text on
+     its own 10% tint (the destructive button) and 3.8:1 at 90% in alerts. */
+  --destructive: oklch(0.505 0.213 27.518);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0c0a09;
-    --foreground: #f5f5f4;
-    --surface: #1c1917;
-    --surface-muted: #292524;
-    --border: #3a3430;
-    --muted: #a8a29e;
-    --accent: #f59e0b;
-    --accent-hover: #fbbf24;
-    --accent-foreground: #1c1917;
-    --accent-soft: #3b2a10;
-    --danger: #f97066;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
   }
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-surface: var(--surface);
-  --color-surface-muted: var(--surface-muted);
-  --color-border: var(--border);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent-soft: var(--accent-soft);
-  --color-danger: var(--danger);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
 }
