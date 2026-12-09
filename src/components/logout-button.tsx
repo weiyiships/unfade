@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 
 /** Logs out (FR-7) and re-renders the page as a visitor. */
-export function LogoutButton({ className = "" }: { className?: string }) {
+export function LogoutButton() {
   const router = useRouter();
   const [sending, setSending] = useState(false);
 
@@ -20,13 +21,8 @@ export function LogoutButton({ className = "" }: { className?: string }) {
   }
 
   return (
-    <button
-      type="button"
-      onClick={logOut}
-      disabled={sending}
-      className={`${className} disabled:opacity-60`}
-    >
+    <Button variant="ghost" onClick={logOut} disabled={sending}>
       Log out
-    </button>
+    </Button>
   );
 }

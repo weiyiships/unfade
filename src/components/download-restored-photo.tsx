@@ -1,5 +1,6 @@
+import { DownloadIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { DOWNLOAD_FORMATS } from "@/lib/validation/download";
-import { primaryButton, secondaryButton } from "./ui-classes";
 
 const LABELS = { png: "Download PNG", jpeg: "Download JPEG" } as const;
 
@@ -20,14 +21,19 @@ export function DownloadRestoredPhoto({
       className="grid grid-cols-2 gap-2"
     >
       {DOWNLOAD_FORMATS.map((format) => (
-        <a
+        <Button
           key={format}
-          href={`/api/restorations/${encodeURIComponent(restorationId)}/download?format=${format}`}
-          download
-          className={format === "png" ? primaryButton : secondaryButton}
+          asChild
+          variant={format === "png" ? "default" : "outline"}
         >
-          {LABELS[format]}
-        </a>
+          <a
+            href={`/api/restorations/${encodeURIComponent(restorationId)}/download?format=${format}`}
+            download
+          >
+            <DownloadIcon aria-hidden="true" />
+            {LABELS[format]}
+          </a>
+        </Button>
       ))}
     </div>
   );

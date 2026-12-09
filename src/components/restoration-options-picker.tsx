@@ -1,6 +1,19 @@
 "use client";
 
 import { useId } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   OPTION_DESCRIPTIONS,
   OPTION_LABELS,
@@ -36,6 +49,10 @@ function withUpscale(
   return next;
 }
 
+/**
+ * The restoration options (FR-3) as shadcn/ui choice cards: a checkbox per
+ * step and a radio group for the upscale factor.
+ */
 export function RestorationOptionsPicker({
   value,
   onChange,
@@ -64,88 +81,80 @@ export function RestorationOptionsPicker({
   }
 
   return (
-    <fieldset
+    <FieldSet
       disabled={disabled}
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? errorId : undefined}
-      className="flex w-full flex-col gap-2"
     >
-      <legend className="mb-2 text-sm font-semibold">
-        Restoration options
-      </legend>
+      <FieldLegend variant="label">Restoration options</FieldLegend>
 
-      {FLAGS.map((flag) => {
-        const inputId = `${id}-${flag}`;
-        const labelId = `${inputId}-label`;
-        const descriptionId = `${inputId}-description`;
-        return (
-          <label
-            key={flag}
-            htmlFor={inputId}
-            className="border-border has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:outline-accent flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
-          >
-            <input
-              id={inputId}
-              type="checkbox"
-              checked={value[flag] ?? FLAG_DEFAULTS[flag]}
-              aria-labelledby={labelId}
-              aria-describedby={descriptionId}
-              onChange={(event) =>
-                emit({ ...value, [flag]: event.currentTarget.checked })
-              }
-              className="accent-accent mt-0.5 size-5 shrink-0 focus-visible:outline-none"
-            />
-            <span className="flex flex-col gap-0.5">
-              <span id={labelId} className="text-sm font-medium">
-                {OPTION_LABELS[flag]}
-              </span>
-              <span id={descriptionId} className="text-muted text-sm">
-                {OPTION_DESCRIPTIONS[flag]}
-              </span>
-            </span>
-          </label>
-        );
-      })}
+      <FieldGroup className="gap-2">
+        {FLAGS.map((flag) => {
+          const inputId = `${id}-${flag}`;
+          const labelId = `${inputId}-label`;
+          const descriptionId = `${inputId}-description`;
+          return (
+            <FieldLabel key={flag} htmlFor={inputId}>
+              <Field orientation="horizontal" data-disabled={disabled}>
+                <Checkbox
+                  id={inputId}
+                  checked={value[flag] ?? FLAG_DEFAULTS[flag]}
+                  disabled={disabled}
+                  aria-labelledby={labelId}
+                  aria-describedby={descriptionId}
+                  onCheckedChange={(checked) =>
+                    emit({ ...value, [flag]: checked === true })
+                  }
+                />
+                <FieldContent>
+                  <FieldTitle id={labelId}>{OPTION_LABELS[flag]}</FieldTitle>
+                  <FieldDescription id={descriptionId}>
+                    {OPTION_DESCRIPTIONS[flag]}
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
+            </FieldLabel>
+          );
+        })}
+      </FieldGroup>
 
-      <div
-        role="radiogroup"
-        aria-labelledby={upscaleLabelId}
-        aria-describedby={upscaleDescriptionId}
-        className="border-border flex flex-col gap-2 rounded-xl border p-3"
-      >
-        <span className="flex flex-col gap-0.5">
-          <span id={upscaleLabelId} className="text-sm font-medium">
-            {OPTION_LABELS.upscale}
-          </span>
-          <span id={upscaleDescriptionId} className="text-muted text-sm">
+      <Field data-disabled={disabled} className="gap-2">
+        <FieldContent>
+          <FieldTitle id={upscaleLabelId}>{OPTION_LABELS.upscale}</FieldTitle>
+          <FieldDescription id={upscaleDescriptionId}>
             {OPTION_DESCRIPTIONS.upscale}
-          </span>
-        </span>
-        <div className="grid grid-cols-3 gap-2">
-          {UPSCALE_CHOICES.map((choice) => (
-            <label
-              key={choice.value}
-              className="border-border has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:focus-visible]:outline-accent flex min-h-11 cursor-pointer items-center justify-center rounded-full border text-sm font-medium has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
-            >
-              <input
-                type="radio"
-                name={`${id}-upscale`}
-                value={choice.value}
-                checked={upscale === choice.value}
-                onChange={() => emit(withUpscale(value, choice.value))}
-                className="sr-only"
-              />
-              {choice.label}
-            </label>
-          ))}
-        </div>
-      </div>
+          </FieldDescription>
+        </FieldContent>
+        <RadioGroup
+          value={upscale}
+          disabled={disabled}
+          aria-labelledby={upscaleLabelId}
+          aria-describedby={upscaleDescriptionId}
+          onValueChange={(next) => {
+            const choice = UPSCALE_CHOICES.find((c) => c.value === next);
+            if (choice) emit(withUpscale(value, choice.value));
+          }}
+          className="grid-cols-3"
+        >
+          {UPSCALE_CHOICES.map((choice) => {
+            const itemId = `${id}-upscale-${choice.value}`;
+            return (
+              <FieldLabel key={choice.value} htmlFor={itemId}>
+                <Field orientation="horizontal" className="min-h-11">
+                  <RadioGroupItem
+                    value={choice.value}
+                    id={itemId}
+                    aria-labelledby={`${itemId}-label`}
+                  />
+                  <FieldTitle id={`${itemId}-label`}>{choice.label}</FieldTitle>
+                </Field>
+              </FieldLabel>
+            );
+          })}
+        </RadioGroup>
+      </Field>
 
-      {error ? (
-        <p id={errorId} role="alert" className="text-danger text-sm">
-          {error}
-        </p>
-      ) : null}
-    </fieldset>
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
+    </FieldSet>
   );
 }

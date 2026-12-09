@@ -2,13 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Trash2Icon } from "lucide-react";
 import { useAnnounceDeleted } from "./deletion-status";
-import { focusRing } from "./ui-classes";
+import { Button } from "./ui/button";
 
 type Step = "idle" | "confirming" | "deleting" | "failed";
-
-const button = `${focusRing} min-h-11 rounded-full px-4 text-sm font-medium transition-colors disabled:opacity-60`;
-const outline = "border-border bg-surface hover:bg-surface-muted border";
 
 /**
  * Deletes a restoration after an inline confirm step (FR-6, #17). The first
@@ -72,15 +70,16 @@ export function DeleteRestorationButton({
 
   if (step === "idle") {
     return (
-      <button
+      <Button
         ref={startRef}
-        type="button"
+        variant="outline"
         aria-label={`Delete ${label}`}
         onClick={() => goTo("confirming")}
-        className={`${button} ${outline} hover:text-danger self-start`}
+        className="self-start"
       >
+        <Trash2Icon aria-hidden="true" />
         Delete
-      </button>
+      </Button>
     );
   }
 
@@ -96,26 +95,26 @@ export function DeleteRestorationButton({
         Delete this restored photo? This can&apos;t be undone.
       </p>
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
+        <Button
+          variant="destructive"
           onClick={confirmDelete}
           disabled={deleting}
-          className={`${button} bg-danger text-background hover:opacity-90`}
         >
           {deleting ? "Deleting…" : "Yes, delete"}
-        </button>
-        <button
+        </Button>
+        <Button
           ref={cancelRef}
-          type="button"
+          variant="outline"
           onClick={() => goTo("idle")}
           disabled={deleting}
-          className={`${button} ${outline}`}
         >
           Cancel
-        </button>
+        </Button>
       </div>
       {step === "failed" && (
-        <p role="alert">Couldn&apos;t delete this photo. Try again.</p>
+        <p role="alert" className="text-destructive">
+          Couldn&apos;t delete this photo. Try again.
+        </p>
       )}
     </div>
   );

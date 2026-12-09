@@ -1,18 +1,16 @@
 "use client";
 
+import { ChevronsLeftRightIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { type UIEvent, useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
+import { cn } from "@/lib/utils";
 
 export const ZOOM_LEVELS = [1, 2, 4] as const;
 export type CompareMode = "slider" | "side-by-side";
 
-const BUTTON_BASE =
-  "focus-visible:outline-accent min-h-11 rounded-full border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40";
-const BUTTON = `${BUTTON_BASE} border-border bg-surface hover:bg-surface-muted`;
-const PRESSED = `${BUTTON_BASE} border-accent bg-accent text-accent-foreground hover:bg-accent-hover`;
-/** "Before" and "Restored" under the slider photo, on its two sides. */
-const TAG_BASE = "text-xs font-semibold tracking-wider uppercase";
-const TAG = `${TAG_BASE} text-muted`;
-const TAG_RESTORED = `${TAG_BASE} text-accent`;
+/** "Before" and "After" labels under the photos. */
+const CAPTION = "text-muted-foreground text-xs font-medium";
 
 /** A photo frame: scrolls (and takes keyboard focus) only when zoomed in. */
 function frameProps(zoomed: boolean, label: string) {
@@ -20,9 +18,10 @@ function frameProps(zoomed: boolean, label: string) {
     role: "region",
     "aria-label": label,
     tabIndex: zoomed ? 0 : undefined,
-    className: `relative w-full rounded-xl focus-visible:outline-accent focus-visible:outline-2 focus-visible:outline-offset-2 ${
-      zoomed ? "max-h-[70vh] overflow-auto" : "overflow-hidden"
-    }`,
+    className: cn(
+      "bg-muted relative w-full rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+      zoomed ? "max-h-[70vh] overflow-auto" : "overflow-hidden",
+    ),
   } as const;
 }
 
@@ -91,51 +90,53 @@ export function CompareImages({
   return (
     <div className="flex w-full flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Comparison view" className="flex gap-2">
+        <div role="group" aria-label="Comparison view" className="flex gap-1">
           {(
             [
               ["slider", "Slider"],
               ["side-by-side", "Side by side"],
             ] as const
           ).map(([value, label]) => (
-            <button
+            <Toggle
               key={value}
-              type="button"
-              aria-pressed={mode === value}
-              className={mode === value ? PRESSED : BUTTON}
-              onClick={() => setMode(value)}
+              variant="outline"
+              pressed={mode === value}
+              // Works like a radio: pressing the active view keeps it on.
+              onPressedChange={() => setMode(value)}
             >
               {label}
-            </button>
+            </Toggle>
           ))}
         </div>
 
-        <div role="group" aria-label="Zoom" className="flex items-center gap-2">
-          <button
-            type="button"
-            className={BUTTON}
+        <div role="group" aria-label="Zoom" className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Zoom out"
             disabled={zoomIndex === 0}
             onClick={() => setZoomIndex((i) => Math.max(0, i - 1))}
           >
-            Zoom out
-          </button>
+            <ZoomOutIcon aria-hidden="true" />
+          </Button>
           <span
             data-testid="zoom-level"
             aria-live="polite"
-            className="min-w-8 text-center text-sm tabular-nums"
+            className="text-muted-foreground min-w-8 text-center text-sm tabular-nums"
           >
             {zoom}×
           </span>
-          <button
-            type="button"
-            className={BUTTON}
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Zoom in"
             disabled={zoomIndex === ZOOM_LEVELS.length - 1}
             onClick={() =>
               setZoomIndex((i) => Math.min(ZOOM_LEVELS.length - 1, i + 1))
             }
           >
-            Zoom in
-          </button>
+            <ZoomInIcon aria-hidden="true" />
+          </Button>
         </div>
       </div>
 
@@ -166,29 +167,19 @@ export function CompareImages({
               <div
                 data-testid="compare-divider"
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.35)]"
+                className="bg-background ring-foreground/20 pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 ring-1"
                 style={{ left: `${position}%` }}
               >
-                <span className="absolute top-1/2 left-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-black/20 bg-white text-stone-700 shadow-lg">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="size-4"
-                  >
-                    <path d="M9 6l-6 6 6 6M15 6l6 6-6 6" />
-                  </svg>
+                <span className="bg-background text-foreground absolute top-1/2 left-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border shadow-sm">
+                  <ChevronsLeftRightIcon className="size-4" />
                 </span>
               </div>
             </div>
           </div>
           {/* Visual only: the range input below names both sides for screen readers. */}
-          <div aria-hidden="true" className="flex justify-between px-1">
-            <span className={TAG}>Before</span>
-            <span className={TAG_RESTORED}>Restored</span>
+          <div aria-hidden="true" className="flex justify-between">
+            <span className={CAPTION}>Before</span>
+            <span className={CAPTION}>After</span>
           </div>
 
           <input
@@ -200,7 +191,7 @@ export function CompareImages({
             aria-label="Compare before and after"
             aria-valuetext={`${position}% original, ${100 - position}% restored`}
             onChange={(event) => setPosition(Number(event.target.value))}
-            className="accent-accent focus-visible:outline-accent min-h-11 w-full touch-pan-y rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="accent-primary focus-visible:ring-ring/50 min-h-11 w-full touch-pan-y rounded-md outline-none focus-visible:ring-3"
           />
         </>
       ) : (
@@ -233,10 +224,7 @@ export function CompareImages({
                   />
                 </div>
               </div>
-              <figcaption
-                id={id}
-                className={`text-center ${caption === "After" ? TAG_RESTORED : TAG}`}
-              >
+              <figcaption id={id} className={cn("text-center", CAPTION)}>
                 {caption}
               </figcaption>
             </figure>

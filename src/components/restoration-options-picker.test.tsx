@@ -172,7 +172,10 @@ describe("RestorationOptionsPicker", () => {
     await user.tab();
     await user.tab();
     expect(screen.getByRole("radio", { name: "Off" })).toHaveFocus();
-    await user.keyboard("{ArrowRight}");
+    // Held down, then released, as a real key press is: Radix moves focus on
+    // a timer and selects the radio it lands on while the arrow is down.
+    await user.keyboard("{ArrowRight>}");
+    await user.keyboard("{/ArrowRight}");
     expect(screen.getByRole("radio", { name: "2x" })).toBeChecked();
     expect(lastCall(onChange)[0]).toMatchObject({ faces: true, upscale: 2 });
   });

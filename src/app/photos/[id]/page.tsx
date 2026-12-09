@@ -32,8 +32,15 @@ export default async function PhotoPage({
   if (!photo) notFound();
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
-      <h1 className="text-3xl font-bold tracking-tight">Restore your photo</h1>
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Restore your photo
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Choose what to fix, then compare the result with your original.
+        </p>
+      </div>
       <RestorePanel
         photoId={photo.id}
         originalImageUrl={`/api/photos/${photo.id}/image`}

@@ -1,6 +1,7 @@
 "use client";
 
 import { upload } from "@vercel/blob/client";
+import { CircleAlertIcon, UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
@@ -9,8 +10,19 @@ import {
   validateUpload,
 } from "@/lib/domain/upload-validation";
 import { newUploadPathname } from "@/lib/validation/upload";
+import { cn } from "@/lib/utils";
 import { readImageSize } from "./read-image-size";
-import { alertBox, primaryButton, secondaryButton } from "./ui-classes";
+import { Alert, AlertDescription } from "./ui/alert";
+import { Button } from "./ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "./ui/empty";
+import { Progress } from "./ui/progress";
 
 type Size = { width: number; height: number };
 
@@ -150,7 +162,7 @@ export function PhotoUploader() {
 
   return (
     <div className="flex w-full flex-col gap-4">
-      <div
+      <Empty
         data-testid="drop-zone"
         onDragOver={(event) => {
           event.preventDefault();
@@ -158,55 +170,49 @@ export function PhotoUploader() {
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-colors ${
-          dragging
-            ? "border-accent bg-accent-soft"
-            : "border-border bg-surface-muted"
-        }`}
+        className={cn(
+          "border transition-colors",
+          dragging ? "border-primary bg-muted" : "bg-muted/30",
+        )}
       >
-        <span
-          aria-hidden="true"
-          className="border-border bg-surface text-accent flex size-12 items-center justify-center rounded-full border shadow-sm"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="size-5"
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <UploadIcon aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>Drag a photo here, or</EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button
+            asChild
+            className={cn(
+              "has-[:focus-visible]:ring-ring/50 has-[:focus-visible]:ring-3",
+              busy ? "pointer-events-none opacity-50" : "cursor-pointer",
+            )}
           >
-            <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
-          </svg>
-        </span>
-        <p className="text-base font-semibold">Drag a photo here, or</p>
-        <label
-          htmlFor={inputId}
-          className={`${primaryButton} has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${
-            busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"
-          }`}
-        >
-          Choose a photo
-          <input
-            id={inputId}
-            type="file"
-            accept={ALLOWED_UPLOAD_TYPES.join(",")}
-            aria-describedby={hintId}
-            disabled={busy}
-            className="sr-only"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              // Clear it so choosing the same file again still fires.
-              event.target.value = "";
-              if (file) void choose(file);
-            }}
-          />
-        </label>
-        <p id={hintId} className="text-muted text-sm">
-          JPEG, PNG, or WebP, up to 10 MB. On a phone you can also take a photo.
-        </p>
-      </div>
+            <label htmlFor={inputId}>
+              Choose a photo
+              <input
+                id={inputId}
+                type="file"
+                accept={ALLOWED_UPLOAD_TYPES.join(",")}
+                aria-describedby={hintId}
+                disabled={busy}
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  // Clear it so choosing the same file again still fires.
+                  event.target.value = "";
+                  if (file) void choose(file);
+                }}
+              />
+            </label>
+          </Button>
+          <EmptyDescription id={hintId}>
+            JPEG, PNG, or WebP, up to 10 MB. On a phone you can also take a
+            photo.
+          </EmptyDescription>
+        </EmptyContent>
+      </Empty>
 
       {previewUrl && (
         // A plain img: the preview is a local object URL, not a server image.
@@ -214,44 +220,43 @@ export function PhotoUploader() {
         <img
           src={previewUrl}
           alt="Your photo"
-          className="border-border bg-surface-muted h-auto max-h-96 w-full rounded-xl border object-contain"
+          className="bg-muted h-auto max-h-96 w-full rounded-lg border object-contain"
         />
       )}
 
       {state.phase === "uploading" && (
-        // Visual only: the status line below announces the same percentage.
-        <div
-          aria-hidden="true"
-          className="bg-surface-muted h-1.5 w-full overflow-hidden rounded-full"
-        >
-          <div
-            className="bg-accent h-full rounded-full transition-[width]"
-            style={{ width: `${state.percent}%` }}
-          />
-        </div>
+        <Progress value={state.percent} aria-label="Upload progress" />
       )}
 
-      <p role="status" aria-live="polite" className="text-muted text-sm">
+      <p
+        role="status"
+        aria-live="polite"
+        className="text-muted-foreground text-sm"
+      >
         {state.phase === "uploading" && `Uploading… ${state.percent}%`}
         {state.phase === "done" && "Uploaded. Opening your photo…"}
       </p>
 
       {(state.phase === "invalid" || state.phase === "failed") && (
-        <div role="alert" className={alertBox}>
-          <p>{state.message}</p>
-          {state.phase === "failed" && state.retry && (
-            <button
-              type="button"
-              className={`${secondaryButton} self-start`}
-              onClick={() => {
-                const { retry } = state;
-                if (retry) void send(retry.file, retry.size, state.previewUrl);
-              }}
-            >
-              Try again
-            </button>
-          )}
-        </div>
+        <Alert variant="destructive">
+          <CircleAlertIcon aria-hidden="true" />
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <p>{state.message}</p>
+            {state.phase === "failed" && state.retry && (
+              <Button
+                variant="outline"
+                className="text-foreground"
+                onClick={() => {
+                  const { retry } = state;
+                  if (retry)
+                    void send(retry.file, retry.size, state.previewUrl);
+                }}
+              >
+                Try again
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
       )}
     </div>
   );
