@@ -103,6 +103,10 @@ test("move the comparison divider on the photo with a mouse, a finger, and the k
   const frame = page.getByRole("region", { name: "Before and after" });
   await expect(slider).toHaveValue("50");
 
+  // The mouse and touch below use viewport coordinates, so the photo must be
+  // on screen when it's measured: on CI's runner, restoring leaves the page
+  // scrolled with the photo above the viewport.
+  await frame.scrollIntoViewIfNeeded();
   const box = await frame.boundingBox();
   if (!box) throw new Error("the photo frame has no layout");
   const xAt = (percent: number) => box.x + (box.width * percent) / 100;
