@@ -104,9 +104,10 @@ test("move the comparison divider on the photo with a mouse, a finger, and the k
   await expect(slider).toHaveValue("50");
 
   // The mouse and touch below use viewport coordinates, so the photo must be
-  // on screen when it's measured: on CI's runner, restoring leaves the page
-  // scrolled with the photo above the viewport.
-  await frame.scrollIntoViewIfNeeded();
+  // on screen, and clear of the sticky header, when it's measured. On CI's
+  // runner, restoring leaves the photo scrolled above the viewport, and just
+  // scrolling it into view leaves its top under the header.
+  await frame.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const box = await frame.boundingBox();
   if (!box) throw new Error("the photo frame has no layout");
   const xAt = (percent: number) => box.x + (box.width * percent) / 100;
