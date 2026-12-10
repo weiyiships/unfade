@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 export const ZOOM_LEVELS = [1, 2, 4] as const;
 export type CompareMode = "slider" | "side-by-side";
 
+/** How far a finger moves before it counts as a drag rather than a tap. */
+const SLIDE_START_PX = 8;
+
 /** "Before" and "After" labels under the photos. */
 const CAPTION = "text-muted-foreground text-xs font-medium";
 
@@ -31,10 +34,14 @@ function frameProps(zoomed: boolean, label: string) {
  *
  * - Slider view: the restored photo sits on top of the original, clipped at
  *   the divider, so the original shows to its left and the restored photo to
- *   its right. The divider is a native range input, so mouse, touch, and
- *   keyboard (arrows, Home, End, Page Up/Down) work with no extra code. It sits
- *   under the photo rather than over it, so dragging on the photo still
- *   scrolls the page and pans a zoomed photo.
+ *   its right. The divider is moved on the photo itself (#59): a click places
+ *   it and it follows the mouse while the button is held; a finger drags it
+ *   sideways or places it with a tap. Hovering alone moves nothing. Vertical
+ *   swipes still scroll the page (touch-action: pan-y). A zoomed photo pans with a
+ *   trackpad, scroll wheel, scrollbars, or the arrow keys, since a sideways
+ *   drag moves the divider. For the keyboard and screen readers the divider is
+ *   also an invisible native range input (arrows, Home, End, Page Up/Down),
+ *   whose focus ring shows on the handle.
  * - Side-by-side view: "Before" and "After" columns that scroll together.
  * - Zoom (1×, 2×, 4×) enlarges both photos; pan by scrolling. Switching views
  *   keeps the zoom and the divider position.
@@ -59,6 +66,25 @@ export function CompareImages({
   // which would make the photo jump while dragging.
   const positionRef = useRef(position);
   positionRef.current = position;
+  const sliderLayer = useRef<HTMLDivElement | null>(null);
+  /** The mouse button or finger pressed on the photo, if any, and where it started. */
+  const press = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    sliding: boolean;
+  } | null>(null);
+  const frame = frameProps(zoomed, "Before and after");
+
+  /** Moves the divider to a pointer's x, measured across the whole (zoomed) photo. */
+  function dragTo(clientX: number) {
+    const layer = sliderLayer.current;
+    if (!layer) return;
+    const { left, width } = layer.getBoundingClientRect();
+    if (width <= 0) return;
+    const percent = Math.round(((clientX - left) / width) * 100);
+    setPosition(Math.min(100, Math.max(0, percent)));
+  }
 
   // When zoom changes in slider view, scroll so the divider is centered;
   // otherwise a zoomed frame starts at the left edge with the divider (and the
@@ -142,9 +168,55 @@ export function CompareImages({
 
       {mode === "slider" ? (
         <>
-          <div {...frameProps(zoomed, "Before and after")} ref={sliderFrame}>
+          <div
+            {...frame}
+            ref={sliderFrame}
+            className={cn(frame.className, "cursor-ew-resize touch-pan-y")}
+            onPointerMove={(event) => {
+              // Only while pressed: a held mouse button drags at once; a
+              // finger once its drag is clearly sideways. Up and down is a
+              // page scroll (touch-pan-y), and the browser sends a few small
+              // moves before it takes over.
+              const t = press.current;
+              if (!t || t.id !== event.pointerId) return;
+              const dx = Math.abs(event.clientX - t.x);
+              const dy = Math.abs(event.clientY - t.y);
+              if (!t.sliding && dx > SLIDE_START_PX && dx > dy) {
+                t.sliding = true;
+              }
+              if (t.sliding) dragTo(event.clientX);
+            }}
+            onPointerDown={(event) => {
+              // A mouse press places the divider right away; a finger waits,
+              // since it may be starting a scroll.
+              const mouse = event.pointerType !== "touch";
+              if (mouse && event.button !== 0) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              press.current = {
+                id: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                sliding: mouse,
+              };
+              if (mouse) dragTo(event.clientX);
+            }}
+            onPointerUp={(event) => {
+              const t = press.current;
+              if (!t || t.id !== event.pointerId) return;
+              press.current = null;
+              const tap =
+                Math.abs(event.clientX - t.x) <= SLIDE_START_PX &&
+                Math.abs(event.clientY - t.y) <= SLIDE_START_PX;
+              // A tap places the divider; a swipe up or down leaves it.
+              if (t.sliding || tap) dragTo(event.clientX);
+            }}
+            onPointerCancel={() => {
+              press.current = null;
+            }}
+          >
             <div
               data-testid="zoom-layer"
+              ref={sliderLayer}
               className="relative"
               style={layerStyle}
             >
@@ -164,35 +236,41 @@ export function CompareImages({
                 className="absolute inset-0 h-full w-full select-none"
                 style={{ clipPath: `inset(0 0 0 ${position}%)` }}
               />
+              {/* The keyboard and screen reader control: invisible, on the
+                  divider, so its focus ring shows on the handle (peer). The
+                  frame handles the pointer, so this ignores it. */}
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={position}
+                aria-label="Compare before and after"
+                aria-valuetext={`${position}% original, ${100 - position}% restored`}
+                onChange={(event) => setPosition(Number(event.target.value))}
+                className="peer pointer-events-none absolute top-1/2 size-px opacity-0"
+                style={{ left: `${position}%` }}
+              />
               <div
                 data-testid="compare-divider"
                 aria-hidden="true"
                 className="bg-background ring-foreground/20 pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 ring-1"
                 style={{ left: `${position}%` }}
+              />
+              <span
+                aria-hidden="true"
+                className="bg-background text-foreground peer-focus-visible:ring-ring/50 pointer-events-none absolute top-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border shadow-sm peer-focus-visible:ring-3"
+                style={{ left: `${position}%` }}
               >
-                <span className="bg-background text-foreground absolute top-1/2 left-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border shadow-sm">
-                  <ChevronsLeftRightIcon className="size-4" />
-                </span>
-              </div>
+                <ChevronsLeftRightIcon className="size-4" />
+              </span>
             </div>
           </div>
-          {/* Visual only: the range input below names both sides for screen readers. */}
+          {/* Visual only: the range input names both sides for screen readers. */}
           <div aria-hidden="true" className="flex justify-between">
             <span className={CAPTION}>Before</span>
             <span className={CAPTION}>After</span>
           </div>
-
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={position}
-            aria-label="Compare before and after"
-            aria-valuetext={`${position}% original, ${100 - position}% restored`}
-            onChange={(event) => setPosition(Number(event.target.value))}
-            className="accent-primary focus-visible:ring-ring/50 min-h-11 w-full touch-pan-y rounded-md outline-none focus-visible:ring-3"
-          />
         </>
       ) : (
         <div className="grid grid-cols-2 gap-2">

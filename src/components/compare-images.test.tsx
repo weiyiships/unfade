@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectNoAxeViolations } from "@/test/axe";
 import { CompareImages } from "./compare-images";
 
@@ -78,14 +78,170 @@ describe("CompareImages slider", () => {
     );
   });
 
-  it("keeps the slider outside the photo so touch drags there still scroll and pan", () => {
+  it("puts the keyboard control on the photo and leaves vertical swipes to the page (#59)", () => {
     setup();
 
     const frame = screen.getByRole("region", { name: "Before and after" });
-    expect(frame).not.toContainElement(slider());
-    // Vertical swipes on the slider itself still scroll the page.
-    expect(slider()).toHaveClass("touch-pan-y");
-    expect(slider()).toHaveClass("min-h-11");
+    // No separate bar under the photo: the range input lives on the divider,
+    // where the focus ring shows.
+    expect(frame).toContainElement(slider());
+    // Vertical swipes on the photo still scroll the page.
+    expect(frame).toHaveClass("touch-pan-y");
+    expect(frame).not.toHaveClass("touch-none");
+  });
+});
+
+describe("CompareImages pointer control on the photo (#59)", () => {
+  // jsdom has no pointer capture; browsers route a touch drag's moves to the
+  // photo with it.
+  beforeAll(() => {
+    HTMLElement.prototype.setPointerCapture = () => {};
+  });
+  afterAll(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "setPointerCapture");
+  });
+
+  const photo = () => screen.getByRole("region", { name: "Before and after" });
+
+  /** Lays the zoom layer out 200px wide from x = 100, as a browser would. */
+  function layOutPhoto() {
+    const layer = screen.getByTestId("zoom-layer");
+    layer.getBoundingClientRect = () => new DOMRect(100, 0, 200, 150);
+  }
+
+  function hover(clientX: number, pointerType = "mouse") {
+    fireEvent.pointerMove(photo(), { pointerId: 1, pointerType, clientX });
+  }
+
+  function mouse(type: "down" | "up", clientX: number) {
+    const fire = type === "down" ? fireEvent.pointerDown : fireEvent.pointerUp;
+    fire(photo(), { pointerId: 1, pointerType: "mouse", clientX });
+  }
+
+  function touch(
+    type: "down" | "move" | "up" | "cancel",
+    clientX: number,
+    clientY = 50,
+  ) {
+    const fire = {
+      down: fireEvent.pointerDown,
+      move: fireEvent.pointerMove,
+      up: fireEvent.pointerUp,
+      cancel: fireEvent.pointerCancel,
+    }[type];
+    fire(photo(), { pointerId: 2, pointerType: "touch", clientX, clientY });
+  }
+
+  it("moves to where the photo is clicked", () => {
+    setup();
+    layOutPhoto();
+
+    // 150px into a 200px photo is 75%.
+    mouse("down", 250);
+    mouse("up", 250);
+
+    expect(slider()).toHaveValue("75");
+    expect(restored().style.clipPath).toBe("inset(0 0 0 75%)");
+    expect(screen.getByTestId("compare-divider").style.left).toBe("75%");
+  });
+
+  it("follows the mouse while the button is held, and not after", () => {
+    setup();
+    layOutPhoto();
+
+    mouse("down", 200);
+    hover(160);
+    hover(140);
+    mouse("up", 140);
+    expect(slider()).toHaveValue("20");
+
+    hover(250);
+    expect(slider()).toHaveValue("20");
+  });
+
+  it("doesn't move when the mouse only hovers", () => {
+    setup();
+    layOutPhoto();
+
+    hover(250);
+
+    expect(slider()).toHaveValue("50");
+  });
+
+  it("stays between 0 and 100 at the photo's edges", () => {
+    setup();
+    layOutPhoto();
+
+    mouse("down", 200);
+    hover(0);
+    expect(slider()).toHaveValue("0");
+    hover(900);
+    expect(slider()).toHaveValue("100");
+    mouse("up", 900);
+  });
+
+  it("follows a finger dragged sideways anywhere on the photo", () => {
+    setup();
+    layOutPhoto();
+
+    touch("down", 140);
+    // Putting a finger down alone doesn't move it: it may be a scroll.
+    expect(slider()).toHaveValue("50");
+    touch("move", 160);
+    touch("move", 250);
+    touch("up", 250);
+
+    expect(slider()).toHaveValue("75");
+  });
+
+  it("ignores a finger that hovers or moves after it lifts", () => {
+    setup();
+    layOutPhoto();
+
+    // A touch move with no finger down (and no mouse) changes nothing.
+    hover(250, "touch");
+    expect(slider()).toHaveValue("50");
+
+    touch("down", 140);
+    touch("move", 160);
+    touch("up", 160);
+    touch("move", 250);
+    expect(slider()).toHaveValue("30");
+  });
+
+  it("places the divider where the photo is tapped", () => {
+    setup();
+    layOutPhoto();
+
+    touch("down", 150);
+    touch("up", 150);
+
+    expect(slider()).toHaveValue("25");
+  });
+
+  it("leaves the divider alone when a finger moves up or down", () => {
+    setup();
+    layOutPhoto();
+
+    // The browser sends a few moves (and may send pointerup) before it takes
+    // the swipe for scrolling.
+    touch("down", 150, 120);
+    touch("move", 151, 110);
+    touch("move", 152, 90);
+    touch("up", 152, 40);
+
+    expect(slider()).toHaveValue("50");
+  });
+
+  it("leaves the divider alone when the browser takes the touch for scrolling", () => {
+    setup();
+    layOutPhoto();
+
+    touch("down", 150);
+    touch("cancel", 150);
+    touch("move", 250);
+
+    expect(slider()).toHaveValue("50");
   });
 });
 
