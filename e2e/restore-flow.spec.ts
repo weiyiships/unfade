@@ -43,12 +43,15 @@ test("upload, restore, compare, and download a photo", async ({ page }) => {
   await slider.fill("80");
   await expect(slider).not.toHaveAttribute("aria-valuetext", before ?? "");
 
-  await page.getByRole("button", { name: "Side by side" }).click();
-  await expect(
-    page.getByRole("button", { name: "Side by side" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  const sideBySide = page.getByRole("radio", { name: "Side by side" });
+  await sideBySide.click();
+  await expect(sideBySide).toHaveAttribute("aria-checked", "true");
+  // Fitted to view once the photos load; zooming in changes the readout.
+  const zoomLevel = page.getByTestId("zoom-level");
+  await expect(zoomLevel).toHaveText(/%$/);
+  const fitted = (await zoomLevel.textContent()) ?? "";
   await page.getByRole("button", { name: "Zoom in" }).click();
-  await expect(page.getByTestId("zoom-level")).toHaveText("2×");
+  await expect(zoomLevel).not.toHaveText(fitted);
   await expectNoAxeViolations(page);
 
   // Download, in both formats, named after the original.
@@ -91,8 +94,9 @@ async function touchDrag(
   await cdp.detach();
 }
 
-// #59: the divider is moved on the photo itself, not with a bar under it.
-test("move the comparison divider on the photo with a mouse, a finger, and the keyboard", async ({
+// #59, #68: the divider is moved by dragging its line (or the keyboard);
+// dragging anywhere else on the canvas pans the photo.
+test("move the comparison divider by its line, and pan elsewhere, with a mouse, a finger, and the keyboard", async ({
   page,
 }) => {
   await uploadPhoto(page);
@@ -100,24 +104,32 @@ test("move the comparison divider on the photo with a mouse, a finger, and the k
   await waitForRestored(page);
 
   const slider = page.getByRole("slider", { name: "Compare before and after" });
-  const frame = page.getByRole("region", { name: "Before and after" });
+  const canvas = page.getByRole("region", { name: "Before and after" });
+  const layer = page.getByTestId("canvas-transform").first();
+  const transform = () => layer.evaluate((el) => el.style.transform);
   await expect(slider).toHaveValue("50");
+  await expect(page.getByTestId("zoom-level")).toHaveText(/%$/);
 
-  // The mouse and touch below use viewport coordinates, so the photo must be
-  // on screen, and clear of the sticky header, when it's measured. On CI's
-  // runner, restoring leaves the photo scrolled above the viewport, and just
-  // scrolling it into view leaves its top under the header.
-  await frame.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  const box = await frame.boundingBox();
-  if (!box) throw new Error("the photo frame has no layout");
-  const xAt = (percent: number) => box.x + (box.width * percent) / 100;
-  const nearTop = box.y + 15;
+  // The mouse and touch below use viewport coordinates, so the canvas must
+  // be on screen, and clear of the sticky header, when it's measured.
+  async function measure() {
+    await canvas.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error("the canvas has no layout");
+    return {
+      xAt: (percent: number) => box.x + (box.width * percent) / 100,
+      nearTop: box.y + 15,
+      midY: box.y + box.height / 2,
+      box,
+    };
+  }
+  const { xAt, nearTop } = await measure();
 
-  // Mouse: hovering alone does nothing; click and drag moves the divider.
+  // Mouse: hovering alone does nothing; dragging the line moves it.
   await page.mouse.move(xAt(30), nearTop, { steps: 4 });
   await expect(slider).toHaveValue("50");
+  await page.mouse.move(xAt(50), nearTop, { steps: 2 });
   await page.mouse.down();
-  await expect(slider).toHaveValue("30");
   await page.mouse.move(xAt(20), nearTop, { steps: 4 });
   await page.mouse.up();
   await expect(slider).toHaveValue("20");
@@ -125,8 +137,8 @@ test("move the comparison divider on the photo with a mouse, a finger, and the k
   await expect(slider).toHaveValue("20");
   await page.mouse.move(1, 1);
 
-  // Touch: a sideways drag anywhere on the photo.
-  await touchDrag(page, { x: xAt(40), y: nearTop }, { x: xAt(75), y: nearTop });
+  // Touch: a finger drags the line.
+  await touchDrag(page, { x: xAt(20), y: nearTop }, { x: xAt(75), y: nearTop });
   await expect(slider).toHaveValue("75");
 
   // Keyboard: the range input still takes arrows, Home, and End.
@@ -140,17 +152,32 @@ test("move the comparison divider on the photo with a mouse, a finger, and the k
   await slider.fill("75");
   await slider.blur();
 
-  // A vertical swipe on the photo still scrolls the page and leaves the
-  // divider alone.
+  // Zoomed in, a drag elsewhere pans the photo and leaves the divider alone.
+  // The sample photo is tiny (64 × 48), so it fits at a high zoom already.
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole("button", { name: "Zoom in" }).click();
+  }
+  const zoomedView = await measure();
+  const midY = zoomedView.midY;
+  const box = zoomedView.box;
+  const zoomed = await transform();
+  await page.mouse.move(zoomedView.xAt(30), midY);
+  await page.mouse.down();
+  await page.mouse.move(zoomedView.xAt(10), midY - 20, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(transform).not.toBe(zoomed);
+  await expect(slider).toHaveValue("75");
+
+  // A vertical finger swipe on the canvas pans the photo, not the page.
+  const panned = await transform();
   const scrollBefore = await page.evaluate(() => window.scrollY);
   await touchDrag(
     page,
-    { x: xAt(15), y: box.y + box.height - 10 },
-    { x: xAt(15), y: box.y + 10 },
+    { x: zoomedView.xAt(15), y: box.y + box.height - 10 },
+    { x: zoomedView.xAt(15), y: box.y + 10 },
   );
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY))
-    .toBeGreaterThan(scrollBefore);
+  await expect.poll(transform).not.toBe(panned);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
   await expect(slider).toHaveValue("75");
 
   await expectNoAxeViolations(page);
