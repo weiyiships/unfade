@@ -50,6 +50,9 @@ export type ImageViewport = {
   toggleFullscreen: () => void;
   /** Attach to the element that goes fullscreen (the canvas and its controls). */
   fullscreenRef: (element: HTMLElement | null) => void;
+  /** Space is held (#76): drag pans anywhere on the canvas, divider included. */
+  panOverride: boolean;
+  setPanOverride: (on: boolean) => void;
 };
 
 /** Scales this close count as the same, for disabling zoom buttons. */
@@ -60,6 +63,7 @@ export function useImageViewport(): ImageViewport {
   const target = useRef<HTMLElement | null>(null);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const [fallbackFullscreen, setFallbackFullscreen] = useState(false);
+  const [panOverride, setPanOverride] = useState(false);
 
   useEffect(() => {
     const sync = () =>
@@ -139,5 +143,7 @@ export function useImageViewport(): ImageViewport {
     isFallbackFullscreen: fallbackFullscreen,
     toggleFullscreen,
     fullscreenRef,
+    panOverride,
+    setPanOverride,
   };
 }

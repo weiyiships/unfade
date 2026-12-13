@@ -17,6 +17,7 @@ import { AdjustmentsSection, AdjustmentsSidebar } from "./adjustments-sidebar";
 import type { CompareMode } from "./compare-mode-toggle";
 import { useImageViewport } from "./use-image-viewport";
 import { useNaturalSize } from "./use-natural-size";
+import { useWorkspaceShortcuts } from "./use-workspace-shortcuts";
 import { WorkspaceShell } from "./workspace-shell";
 import { WorkspaceToolbar } from "./workspace-toolbar";
 
@@ -89,6 +90,7 @@ export function RestorationViewer({
     workspace,
     initialRestorationId: restoration.id,
   });
+  useWorkspaceShortcuts({ viewport, history });
   const result = shown.result;
   const output = useNaturalSize(result?.imageUrl ?? null);
   const createdAt =

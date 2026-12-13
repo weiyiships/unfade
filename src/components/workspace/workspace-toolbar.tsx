@@ -2,13 +2,15 @@
 
 import type { ReactNode } from "react";
 import { type CompareMode, CompareModeToggle } from "./compare-mode-toggle";
+import { KeyboardShortcutsButton } from "./keyboard-shortcuts-button";
 import type { ImageViewport } from "./use-image-viewport";
 import { WorkspacePanelTrigger } from "./workspace-panel";
 import { ZoomControls } from "./zoom-controls";
 
 /**
  * The workspace's compact toolbar (#71): the comparison view, zoom, and
- * fullscreen for the canvas, with slots around them.
+ * fullscreen for the canvas, and the keyboard shortcut list (#76), with
+ * slots around them.
  *
  * - `start`: before the canvas controls (e.g. a back link).
  * - `status`: a short, visual state label; the live status line is in the panel.
@@ -50,6 +52,7 @@ export function WorkspaceToolbar({
         <CompareModeToggle mode={mode} onModeChange={onModeChange} />
       )}
       <ZoomControls viewport={viewport} />
+      <KeyboardShortcutsButton />
       {(status || end) && (
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {status}
