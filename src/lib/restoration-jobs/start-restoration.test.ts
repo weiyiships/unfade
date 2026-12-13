@@ -2,7 +2,10 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { restorations } from "@/lib/db/schema";
 import { setupTestDb } from "@/lib/db/test-db";
+import { FakeProvider } from "@/lib/restoration/fake-provider";
 import { ProviderError } from "@/lib/restoration/provider-error";
+import type { RestorationJob } from "@/lib/restoration/types";
+import { pollRestoration } from "./poll-restoration";
 import { startRestoration } from "./start-restoration";
 import { createOwnedPhoto, stubProvider, visitor } from "./test-helpers";
 import { USER_MESSAGES } from "./user-messages";
@@ -87,6 +90,65 @@ describe("startRestoration", () => {
     expect(provider.start.mock.calls.map(([job]) => job.attempt)).toEqual([
       1, 2, 1,
     ]);
+  });
+
+  it("starts every run from the original photo, never from a previous result (#69)", async () => {
+    const owner = visitor();
+    const { photo, store } = await createOwnedPhoto(testDb(), owner);
+    const fake = new FakeProvider({ processingMs: 0 });
+    const jobs: RestorationJob[] = [];
+    const provider = stubProvider({
+      start: async (job) => {
+        jobs.push(job);
+        return fake.start(job);
+      },
+      getStatus: (id) => fake.getStatus(id),
+      fetchOutput: (url) => fake.fetchOutput(url),
+    });
+    const run = async () => {
+      const started = await startRestoration({
+        db: testDb(),
+        store,
+        provider,
+        providerName: "fake",
+        owner,
+        photoId: photo.id,
+        checkLimit: allow,
+        options: { upscale: 2 },
+      });
+      if (!started.ok) throw new Error("Start was refused");
+      const polled = await pollRestoration({
+        db: testDb(),
+        store,
+        providerFor: () => provider,
+        owner,
+        restorationId: started.restoration.id,
+      });
+      if (!polled.ok) throw new Error("Poll was refused");
+      return storedRow(polled.restoration.id);
+    };
+
+    const first = await run();
+    expect(first?.status).toBe("succeeded");
+    const firstResult = first?.resultUrl;
+    expect(firstResult).toEqual(expect.any(String));
+    const second = await run();
+    expect(second?.status).toBe("succeeded");
+
+    const original = await store.providerUrl(photo.originalUrl);
+    expect(jobs.map((job) => job.imageUrl)).toEqual([original, original]);
+    expect(jobs[1]?.imageUrl).not.toBe(
+      await store.providerUrl(firstResult ?? ""),
+    );
+    // A 2x rerun after a 2x result is 2x of the original, not 4x: the job's
+    // input is the original and its only scale step is the one asked for.
+    const scale = (job: RestorationJob | undefined) =>
+      (job?.steps ?? []).reduce(
+        (factor, step) =>
+          step.kind === "upscale" ? factor * step.factor : factor,
+        1,
+      );
+    expect(scale(jobs[1])).toBe(2);
   });
 
   it("turns general restoration on by default (FR-2)", async () => {
