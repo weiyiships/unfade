@@ -5,12 +5,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { DeleteRestorationButton } from "@/components/delete-restoration-button";
-import {
-  formatRestorationDate,
-  RestorationSummary,
-} from "@/components/restoration-summary";
+import { formatRestorationDate } from "@/components/restoration-summary";
 import { Button } from "@/components/ui/button";
-import { AdjustmentsSection } from "@/components/workspace/adjustments-sidebar";
 import { RestorationViewer } from "@/components/workspace/restoration-viewer";
 import { getDb } from "@/lib/db/client";
 import { findOwnedRestoration } from "@/lib/db/ownership";
@@ -50,11 +46,17 @@ export default async function RestorationPage({
   return (
     <RestorationViewer
       title="Your restored photo"
+      photoId={photo.id}
       originalSrc={`/api/photos/${photo.id}/image`}
-      restoredSrc={`/api/restorations/${restoration.id}/image`}
-      restorationId={restoration.id}
+      restoration={{
+        id: restoration.id,
+        imageUrl: `/api/restorations/${restoration.id}/image`,
+        options: parseStoredOptionsOrNull(restoration.optionsJson),
+        createdAt: restoration.createdAt.toISOString(),
+      }}
       original={{ width: photo.width, height: photo.height }}
       sizeRules={configuredOutputSizeRules(process.env)}
+      fileName={photo.fileName}
       toolbarStart={
         isUser && (
           <Button variant="ghost" asChild>
@@ -82,13 +84,6 @@ export default async function RestorationPage({
           )}
         </>
       }
-    >
-      <AdjustmentsSection title="Restoration">
-        <RestorationSummary
-          options={parseStoredOptionsOrNull(restoration.optionsJson)}
-          createdAt={restoration.createdAt}
-        />
-      </AdjustmentsSection>
-    </RestorationViewer>
+    />
   );
 }

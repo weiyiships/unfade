@@ -38,6 +38,7 @@ export default async function PhotoPage({
       originalImageUrl={`/api/photos/${photo.id}/image`}
       original={{ width: photo.width, height: photo.height }}
       sizeRules={configuredOutputSizeRules(process.env)}
+      fileName={photo.fileName}
     />
   );
 }

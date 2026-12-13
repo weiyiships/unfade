@@ -110,7 +110,7 @@ describe("/restorations/[id]", () => {
     expect(html).toContain(`href="/my-photos"`);
   });
 
-  it("uses the workspace shell, read-only: toolbar, canvas, and a Details panel with sizes and downloads", async () => {
+  it("uses the workspace shell, read-only: toolbar, canvas, and a Details panel with sizes, history, and Export", async () => {
     const user = await newUser();
     cookieJar[USER_COOKIE] = user.cookie;
     const { restoration } = await createRestoration(user.owner);
@@ -123,9 +123,8 @@ describe("/restorations/[id]", () => {
     expect(html).toContain("<aside");
     expect(html).toContain("Details");
     expect(html).toContain("800 × 600 px");
-    expect(html).toContain(
-      `href="/api/restorations/${restoration.id}/download?format=png"`,
-    );
+    expect(html).toContain("Export");
+    expect(html).toContain("History");
     // Nothing to run here: no options and no restore button.
     expect(html).not.toContain("Adjustments");
     expect(html).not.toContain(">Restore photo<");

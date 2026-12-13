@@ -13,11 +13,25 @@ import {
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47];
 const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
 
-async function download(page: Page, linkName: string) {
+/**
+ * Downloads the restored photo through the Export dialog (#74), in the
+ * toolbar (#71).
+ */
+async function download(page: Page, format: "PNG" | "JPEG") {
+  await page
+    .getByRole("toolbar", { name: "Image tools" })
+    .getByRole("button", { name: "Export" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Export photo" });
+  await expect(dialog).toBeVisible();
+  if (format === "JPEG")
+    await dialog.getByRole("radio", { name: "JPEG" }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("link", { name: linkName }).click(),
+    dialog.getByRole("link", { name: `Download ${format}` }).click(),
   ]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
   const path = await file.path();
   return { name: file.suggestedFilename(), bytes: await readFile(path) };
 }
@@ -60,11 +74,11 @@ test("upload, restore, compare, and download a photo", async ({ page }) => {
   await expectNoAxeViolations(page);
 
   // Download, in both formats, named after the original.
-  const png = await download(page, "Download PNG");
+  const png = await download(page, "PNG");
   expect(png.name).toBe("grandma 1952-restored.png");
   expect([...png.bytes.subarray(0, 4)]).toEqual(PNG_SIGNATURE);
 
-  const jpeg = await download(page, "Download JPEG");
+  const jpeg = await download(page, "JPEG");
   expect(jpeg.name).toBe("grandma 1952-restored.jpg");
   expect([...jpeg.bytes.subarray(0, 3)]).toEqual(JPEG_SIGNATURE);
 });

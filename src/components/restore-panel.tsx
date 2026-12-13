@@ -4,12 +4,14 @@ import { CircleAlertIcon, InfoIcon } from "lucide-react";
 import { useState } from "react";
 import type { ImageSize, OutputSizeRules } from "@/lib/domain/image-dimensions";
 import { CompareImages, type CompareMode } from "./compare-images";
-import { DownloadRestoredPhoto } from "./download-restored-photo";
+import { ExportDialog } from "./export-dialog";
 import { ImageMetadata } from "./image-metadata";
+import { RestorationHistory } from "./restoration-history";
 import { RestorationOptionsPicker } from "./restoration-options-picker";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { DecorativeSpinner } from "./ui/spinner";
+import { useRestorationHistory } from "./use-restoration-history";
 import { useRestoreWorkspace } from "./use-restore-workspace";
 import {
   AdjustmentsSection,
@@ -29,11 +31,12 @@ export const STALE_PREVIEW_MESSAGE =
  * the job, follow its progress, retry on failure (FR-2, FR-3), and compare
  * the result with the original (FR-4) on the canvas.
  *
- * - Toolbar: comparison view, zoom, fullscreen, a short state label, and the
- *   download links once there is a result.
+ * - Toolbar: comparison view, zoom, fullscreen, a short state label, and
+ *   Export (#74) for the shown result.
  * - Canvas: the original alone, then the comparison. The last result stays
  *   on screen during a rerun and after a failed one.
- * - Adjustments panel: the options and the image size in its body; the stale
+ * - Adjustments panel: the options, the image size, and the history (#75)
+ *   in its body; the stale
  *   notice, the error, the primary action, and the live status line in its
  *   footer, so they are always in view.
  *
@@ -44,15 +47,26 @@ export function RestorePanel({
   originalImageUrl,
   original,
   sizeRules,
+  fileName,
+  initialRestorationId,
 }: {
   photoId: string;
   originalImageUrl: string;
+  /** The original's file name, for the export's default name. */
+  fileName?: string;
+  /** Show this result first once the history loads. */
+  initialRestorationId?: string;
   /** The photo's stored pixel size. */
   original: ImageSize;
   /** From `configuredOutputSizeRules` on the server. */
   sizeRules: OutputSizeRules;
 }) {
   const workspace = useRestoreWorkspace(photoId);
+  const history = useRestorationHistory({
+    photoId,
+    workspace,
+    initialRestorationId,
+  });
   const viewport = useImageViewport();
   const [mode, setMode] = useState<CompareMode>("slider");
   const { result, primaryAction } = workspace;
@@ -69,7 +83,13 @@ export function RestorePanel({
       onModeChange={setMode}
       showModes={Boolean(result)}
       status={<WorkspaceStatusBadge status={workspace.status} />}
-      end={result && <DownloadRestoredPhoto restorationId={result.id} />}
+      end={
+        <ExportDialog
+          restorationId={result?.id ?? null}
+          size={measured}
+          defaultName={fileName}
+        />
+      }
     />
   );
 
@@ -116,6 +136,8 @@ export function RestorePanel({
         disabled={workspace.optionsDisabled}
         error={workspace.validationError}
         onChange={(next) => workspace.setOptions(next)}
+        original={original}
+        sizeRules={sizeRules}
       />
       <AdjustmentsSection title="Image size">
         <ImageMetadata
@@ -125,6 +147,7 @@ export function RestorePanel({
           output={output}
         />
       </AdjustmentsSection>
+      <RestorationHistory history={history} />
     </AdjustmentsSidebar>
   );
 
