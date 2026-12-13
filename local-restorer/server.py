@@ -1,4 +1,4 @@
-"""HTTP wrapper around pipeline.py, for a free Hugging Face Space (Docker SDK).
+"""HTTP wrapper around pipeline.py, for any Docker host (e.g. a Hugging Face Space).
 
 The Unfade app's `selfhosted` provider talks to it:
 

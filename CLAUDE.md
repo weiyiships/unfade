@@ -50,7 +50,7 @@ Definition of done for any task: `npm run lint && npm run format:check && npm ru
 
 - **Framework:** Next.js 15+ App Router, React 19, TypeScript (`strict: true`)
 - **UI:** Tailwind CSS 4 + shadcn/ui + lucide-react
-- **AI restoration:** open-source models behind one provider interface: `selfhosted` (the FastAPI restorer in `local-restorer/`, deployed to a free Hugging Face Space), Replicate, or Gemini. Upscaling can also run in the browser with `onnxruntime-web` (Real-ESRGAN)
+- **AI restoration:** open-source models behind one provider interface: Replicate (default), Gemini, or optional `selfhosted` (the FastAPI restorer in `local-restorer/`, on any Docker host; not free on Hugging Face). The free path is 2x upscaling in the browser with `onnxruntime-web` (Real-ESRGAN)
 - **Image storage:** Vercel Blob, private access
 - **Image conversion:** `sharp`, server-side, for PNG/JPEG downloads only (`src/lib/images/convert-image.ts`). A download already in the requested format is sent byte for byte; conversions never resize.
 - **Database:** Postgres (Neon via Vercel Marketplace) with Drizzle ORM and drizzle-kit migrations

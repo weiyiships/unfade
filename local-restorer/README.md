@@ -11,12 +11,17 @@ pinned: false
 # Unfade restorer
 
 Open-source restoration models (SCUNet, GFPGAN, DDColor, Real-ESRGAN) behind a
-small job API, for the Unfade app's `selfhosted` provider. Runs on a free
-Hugging Face Space (CPU basic, 2 vCPU, 16 GB RAM). See `server.py` for the API.
+small job API, for the Unfade app's optional `selfhosted` provider. See
+`server.py` for the API. It needs about 4 GB of RAM or more; any Docker host
+works.
 
-## Deploy to a Hugging Face Space
+**Not free:** as of December 2026, Hugging Face requires a PRO subscription
+to host Docker Spaces, even on CPU basic (the API answers `402`). The free path
+in Unfade is in-browser upscaling (below), not this restorer.
 
-1. Create a Space at https://huggingface.co/new-space: SDK **Docker**, hardware **CPU basic (free)**.
+## Deploy to a Hugging Face Space (PRO)
+
+1. Create a Space at https://huggingface.co/new-space: SDK **Docker**, hardware **CPU basic**.
 2. In the Space's **Settings → Variables and secrets**, add a secret `RESTORER_TOKEN`
    (generate with `openssl rand -hex 32`).
 3. Push this folder to the Space repo:
@@ -41,11 +46,11 @@ repo and set `NEXT_PUBLIC_UPSCALE_MODEL_URL` in Vercel to its
 
 ## Limits
 
-- Free CPU: a restoration takes from about 30 seconds to several minutes, more
+- CPU only: a restoration takes from about 30 seconds to several minutes, more
   with colorization. The first run of each step also downloads its weights
   (DDColor is about 900 MB).
-- A free Space sleeps after 48 hours without traffic; the next request wakes it,
-  which takes a few minutes.
+- A Space can sleep when idle; the next request wakes it, which takes a few
+  minutes.
 - Jobs live in memory and are forgotten on restart; the app then marks them failed.
 
 ## Run locally

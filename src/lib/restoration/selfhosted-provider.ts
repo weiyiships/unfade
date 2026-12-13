@@ -11,7 +11,7 @@ import {
 
 /**
  * Our own restorer (`local-restorer/server.py`): open-source models behind a
- * small job API, deployed to a free Hugging Face Space. One job runs every
+ * small job API, on a Docker host such as a Hugging Face Space. One job runs every
  * step, so there is no chaining here.
  */
 
