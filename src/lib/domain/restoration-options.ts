@@ -63,3 +63,25 @@ export function describeOptions(options: RestorationOptions): string[] {
       : OPTION_LABELS[step.kind],
   );
 }
+
+/** One-word step names for the pipeline summary (#72). */
+export const STEP_SHORT_LABELS: Record<Exclude<StepKind, "upscale">, string> = {
+  restore: "Restore",
+  faces: "Faces",
+  colorize: "Colorize",
+};
+
+/**
+ * The steps that will run, in the fixed order, e.g.
+ * "Restore → Faces → Upscale 2×" (#72). Null when no step is on.
+ */
+export function pipelineSummary(
+  options: Partial<RestorationOptions>,
+): string | null {
+  const steps = orderOptions(options).map((step) =>
+    step.kind === "upscale"
+      ? upscaleLabel(step.factor)
+      : STEP_SHORT_LABELS[step.kind],
+  );
+  return steps.length > 0 ? steps.join(" → ") : null;
+}
