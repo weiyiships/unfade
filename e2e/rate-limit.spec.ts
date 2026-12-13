@@ -25,7 +25,9 @@ test("the restoration after the hourly limit shows the limit message", async ({
     expect(response.status()).toBe(201);
   }
 
-  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Restore photo", exact: true })
+    .click();
 
   await expect(appAlert(page)).toContainText(
     "You've reached the limit of 10 restorations an hour. Try again in",

@@ -1,13 +1,8 @@
 "use client";
 
-import { CircleAlertIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { CircleAlertIcon, InfoIcon } from "lucide-react";
+import { useId } from "react";
 import { cn } from "@/lib/utils";
-import {
-  type RestorationOptions,
-  type RestorationOptionsInput,
-  restorationOptionsSchema,
-} from "@/lib/validation/restoration-options";
 import { CompareImages } from "./compare-images";
 import { DownloadRestoredPhoto } from "./download-restored-photo";
 import { RestorationOptionsPicker } from "./restoration-options-picker";
@@ -22,23 +17,18 @@ import {
   CardTitle,
 } from "./ui/card";
 import { DecorativeSpinner } from "./ui/spinner";
-import { type JobState, useRestorationJob } from "./use-restoration-job";
+import { useRestoreWorkspace } from "./use-restore-workspace";
 
-const PROGRESS: Record<JobState["phase"], string> = {
-  idle: "",
-  starting: "Starting the restoration…",
-  running: "Restoring your photo… This usually takes under a minute.",
-  succeeded: "Your restored photo is ready.",
-  failed: "",
-};
-const RERUN_PROGRESS = "Restoring with your new options…";
+export const STALE_PREVIEW_MESSAGE =
+  "Preview doesn't reflect the selected adjustments";
 
 /**
  * Restore an uploaded photo: choose options, start the job, follow its
  * progress, retry on failure (FR-2, FR-3), and compare the result with the
  * original (FR-4). After a result, the options stay right here so a rerun
  * with different options starts from the comparison; the last result stays
- * on screen until the new one is ready, and after a failed rerun.
+ * on screen until the new one is ready, and after a failed rerun. The state
+ * and labels come from `useRestoreWorkspace` (#69).
  */
 export function RestorePanel({
   photoId,
@@ -48,34 +38,9 @@ export function RestorePanel({
   originalImageUrl: string;
 }) {
   const headingId = useId();
-  const [options, setOptions] = useState<RestorationOptionsInput>({});
-  const [parsed, setParsed] = useState<RestorationOptions | null>(() =>
-    restorationOptionsSchema.parse({}),
-  );
-  // What the last attempt asked for, so "Try again" repeats it exactly.
-  const [lastOptions, setLastOptions] = useState<RestorationOptions | null>(
-    null,
-  );
-  const { state, start } = useRestorationJob(photoId);
-  const busy = state.phase === "starting" || state.phase === "running";
-
-  // The latest successful result. It survives a rerun and a failed rerun, so
-  // there's always something to compare against (and to download) once one
-  // restore worked.
-  const [shownResult, setShownResult] = useState<{
-    id: string;
-    imageUrl: string;
-  } | null>(null);
-  const latest =
-    state.phase === "succeeded" && state.restoration.resultImageUrl
-      ? { id: state.restoration.id, imageUrl: state.restoration.resultImageUrl }
-      : null;
-  if (latest && latest.id !== shownResult?.id) setShownResult(latest);
-
-  function restore(chosen: RestorationOptions) {
-    setLastOptions(chosen);
-    void start(chosen);
-  }
+  const workspace = useRestoreWorkspace(photoId);
+  const { result: shownResult, primaryAction } = workspace;
+  const busy = workspace.status === "processing";
 
   return (
     <section
@@ -129,28 +94,24 @@ export function RestorePanel({
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <RestorationOptionsPicker
-            value={options}
-            disabled={busy}
-            onChange={(next, nextParsed) => {
-              setOptions(next);
-              setParsed(nextParsed);
-            }}
+            value={workspace.pendingOptions}
+            disabled={workspace.optionsDisabled}
+            error={workspace.validationError}
+            onChange={(next) => workspace.setOptions(next)}
           />
 
-          {state.phase === "failed" && (
+          {workspace.isStale && (
+            <p className="text-muted-foreground flex items-start gap-2 text-sm">
+              <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {STALE_PREVIEW_MESSAGE}
+            </p>
+          )}
+
+          {workspace.error && (
             <Alert variant="destructive">
               <CircleAlertIcon aria-hidden="true" />
-              <AlertDescription className="flex flex-col items-start gap-3">
-                <p>{state.message}</p>
-                {lastOptions && (
-                  <Button
-                    variant="outline"
-                    className="text-foreground"
-                    onClick={() => restore(lastOptions)}
-                  >
-                    Try again
-                  </Button>
-                )}
+              <AlertDescription>
+                <p>{workspace.error}</p>
               </AlertDescription>
             </Alert>
           )}
@@ -158,18 +119,18 @@ export function RestorePanel({
         <CardFooter className="flex-col items-stretch gap-3">
           <Button
             className="w-full"
-            disabled={busy || parsed === null}
-            onClick={() => parsed && restore(parsed)}
+            disabled={primaryAction.disabled}
+            onClick={primaryAction.onClick}
           >
             {busy && <DecorativeSpinner />}
-            Restore
+            {primaryAction.label}
           </Button>
           <p
             role="status"
             aria-live="polite"
             className="text-muted-foreground text-sm"
           >
-            {busy && shownResult ? RERUN_PROGRESS : PROGRESS[state.phase]}
+            {workspace.statusMessage}
           </p>
         </CardFooter>
       </Card>

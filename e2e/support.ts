@@ -87,7 +87,9 @@ export async function waitForRestored(page: Page): Promise<void> {
 
 /** Restores with the default options and waits for the comparison. */
 export async function restore(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Restore photo", exact: true })
+    .click();
   await waitForRestored(page);
 }
 

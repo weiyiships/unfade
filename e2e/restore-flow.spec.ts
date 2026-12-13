@@ -30,7 +30,9 @@ test("upload, restore, compare, and download a photo", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Original photo" })).toBeVisible();
   await expectNoAxeViolations(page);
 
-  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Restore photo", exact: true })
+    .click();
   await expect(
     page.getByText("Restoring your photo… This usually takes under a minute."),
   ).toBeVisible();
@@ -96,7 +98,9 @@ test("move the comparison divider on the photo with a mouse, a finger, and the k
   page,
 }) => {
   await uploadPhoto(page);
-  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Restore photo", exact: true })
+    .click();
   await waitForRestored(page);
 
   const slider = page.getByRole("slider", { name: "Compare before and after" });
