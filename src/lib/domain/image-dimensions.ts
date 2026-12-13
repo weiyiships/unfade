@@ -89,3 +89,18 @@ export function upscaleLabel(factor: 2 | 4): string {
 export function zoomLabel(zoom: number): string {
   return `Zoom ${Math.round(zoom * 100)}%`;
 }
+
+/**
+ * How much the output's width differs from the original's, measured:
+ * "2× larger", "0.33× smaller", or null when equal or unknown.
+ */
+export function formatSizeChange(
+  original: ImageSize,
+  output: ImageSize,
+): string | null {
+  if (original.width <= 0 || output.width === original.width) return null;
+  // Two significant digits: 2×, 1.5×, 0.33×, and never 0× for a big shrink.
+  const scale = Number((output.width / original.width).toPrecision(2));
+  if (scale === 1) return null;
+  return `${scale}× ${scale > 1 ? "larger" : "smaller"}`;
+}

@@ -4,6 +4,7 @@ import {
   fitLongSide,
   formatDimensions,
   formatMegapixels,
+  formatSizeChange,
   isInputCapped,
   megapixels,
   upscaleFactor,
@@ -150,5 +151,28 @@ describe("wording: AI upscaling vs canvas zoom (#70)", () => {
     expect(zoomLabel(2)).toBe("Zoom 200%");
     expect(zoomLabel(0.5)).toBe("Zoom 50%");
     expect(zoomLabel(1 / 3)).toBe("Zoom 33%");
+  });
+});
+
+describe("formatSizeChange (measured, not assumed)", () => {
+  const original = { width: 640, height: 480 };
+
+  it("reports the measured width ratio with two significant digits", () => {
+    expect(formatSizeChange(original, { width: 1280, height: 960 })).toBe(
+      "2× larger",
+    );
+    expect(formatSizeChange(original, { width: 960, height: 720 })).toBe(
+      "1.5× larger",
+    );
+    expect(formatSizeChange(original, { width: 211, height: 158 })).toBe(
+      "0.33× smaller",
+    );
+  });
+
+  it("is null for the same width or an unknown original", () => {
+    expect(formatSizeChange(original, original)).toBeNull();
+    expect(formatSizeChange({ width: 0, height: 0 }, original)).toBeNull();
+    // 641 / 640 rounds to 1.0: not worth a "1× larger".
+    expect(formatSizeChange(original, { width: 641, height: 480 })).toBeNull();
   });
 });
