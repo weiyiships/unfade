@@ -56,14 +56,18 @@ const page = (id: string) => PhotoPage({ params: Promise.resolve({ id }) });
 const NOT_FOUND = { digest: expect.stringContaining("404") };
 
 describe("/photos/[id]", () => {
-  it("shows the owner their original through the image route, and the restore panel", async () => {
+  it("shows the owner their original through the image route, in the restore workspace", async () => {
     const { cookie, photo } = await visitorWithPhoto();
     cookieValue = cookie;
 
     const html = renderToStaticMarkup(await page(photo.id));
 
     expect(html).toContain(`src="/api/photos/${photo.id}/image"`);
-    expect(html).toContain("Restore this photo");
+    expect(html).toContain("Restore your photo");
+    expect(html).toContain("Adjustments");
+    expect(html).toContain('role="toolbar"');
+    // The stored size, with the configured provider's output rules.
+    expect(html).toContain("10 × 10 px");
     expect(html).not.toContain("blob.example");
     expect(html).not.toContain("family.jpg");
   });

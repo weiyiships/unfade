@@ -1,113 +1,90 @@
 "use client";
 
 import { CircleAlertIcon, InfoIcon } from "lucide-react";
-import { useId } from "react";
-import { cn } from "@/lib/utils";
-import { CompareImages } from "./compare-images";
+import { useState } from "react";
+import type { ImageSize, OutputSizeRules } from "@/lib/domain/image-dimensions";
+import { CompareImages, type CompareMode } from "./compare-images";
 import { DownloadRestoredPhoto } from "./download-restored-photo";
+import { ImageMetadata } from "./image-metadata";
 import { RestorationOptionsPicker } from "./restoration-options-picker";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "./ui/card";
 import { DecorativeSpinner } from "./ui/spinner";
 import { useRestoreWorkspace } from "./use-restore-workspace";
+import {
+  AdjustmentsSection,
+  AdjustmentsSidebar,
+} from "./workspace/adjustments-sidebar";
+import { useImageViewport } from "./workspace/use-image-viewport";
+import { useNaturalSize } from "./workspace/use-natural-size";
+import { WorkspaceShell } from "./workspace/workspace-shell";
+import { WorkspaceStatusBadge } from "./workspace/workspace-status-badge";
+import { WorkspaceToolbar } from "./workspace/workspace-toolbar";
 
 export const STALE_PREVIEW_MESSAGE =
   "Preview doesn't reflect the selected adjustments";
 
 /**
- * Restore an uploaded photo: choose options, start the job, follow its
- * progress, retry on failure (FR-2, FR-3), and compare the result with the
- * original (FR-4). After a result, the options stay right here so a rerun
- * with different options starts from the comparison; the last result stays
- * on screen until the new one is ready, and after a failed rerun. The state
- * and labels come from `useRestoreWorkspace` (#69).
+ * The restore workspace for an uploaded photo (#71): choose options, start
+ * the job, follow its progress, retry on failure (FR-2, FR-3), and compare
+ * the result with the original (FR-4) on the canvas.
+ *
+ * - Toolbar: comparison view, zoom, fullscreen, a short state label, and the
+ *   download links once there is a result.
+ * - Canvas: the original alone, then the comparison. The last result stays
+ *   on screen during a rerun and after a failed one.
+ * - Adjustments panel: the options and the image size in its body; the stale
+ *   notice, the error, the primary action, and the live status line in its
+ *   footer, so they are always in view.
+ *
+ * The state and labels come from `useRestoreWorkspace` (#69).
  */
 export function RestorePanel({
   photoId,
   originalImageUrl,
+  original,
+  sizeRules,
 }: {
   photoId: string;
   originalImageUrl: string;
+  /** The photo's stored pixel size. */
+  original: ImageSize;
+  /** From `configuredOutputSizeRules` on the server. */
+  sizeRules: OutputSizeRules;
 }) {
-  const headingId = useId();
   const workspace = useRestoreWorkspace(photoId);
-  const { result: shownResult, primaryAction } = workspace;
+  const viewport = useImageViewport();
+  const [mode, setMode] = useState<CompareMode>("slider");
+  const { result, primaryAction } = workspace;
   const busy = workspace.status === "processing";
+  const measured = useNaturalSize(result?.imageUrl ?? null);
+  // The measured size only describes the selected options when the result
+  // was made with them.
+  const output = result && !busy && !workspace.isStale ? measured : null;
 
-  return (
-    <section
-      aria-labelledby={headingId}
-      className="grid w-full items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"
-    >
-      <Card>
-        <CardContent className="flex flex-col gap-4">
-          {/* While restoring, keep room for the overlay even before the photo loads. */}
-          <div className={cn("relative", busy && !shownResult && "min-h-48")}>
-            {shownResult ? (
-              <CompareImages
-                className="h-[min(70svh,40rem)]"
-                originalSrc={originalImageUrl}
-                restoredSrc={shownResult.imageUrl}
-              />
-            ) : (
-              // A plain img, not next/image: the optimizer would fetch the image
-              // server-side without the owner's cookie and get a 404.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={originalImageUrl}
-                alt="Original photo"
-                className="bg-muted h-auto w-full rounded-lg"
-              />
-            )}
-            {busy && !shownResult && (
-              // Visual only: the status line announces the progress.
-              <div
-                aria-hidden="true"
-                className="bg-background/80 absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-lg text-sm font-medium backdrop-blur-sm"
-              >
-                <DecorativeSpinner className="size-5" />
-                Restoring…
-              </div>
-            )}
-          </div>
-          {shownResult && (
-            <DownloadRestoredPhoto restorationId={shownResult.id} />
-          )}
-        </CardContent>
-      </Card>
+  const toolbar = (
+    <WorkspaceToolbar
+      viewport={viewport}
+      mode={mode}
+      onModeChange={setMode}
+      showModes={Boolean(result)}
+      status={<WorkspaceStatusBadge status={workspace.status} />}
+      end={result && <DownloadRestoredPhoto restorationId={result.id} />}
+    />
+  );
 
-      <Card className="lg:sticky lg:top-20">
-        <CardHeader>
-          <CardTitle>
-            <h2 id={headingId}>Restore this photo</h2>
-          </CardTitle>
-          <CardDescription>
-            Options run in a fixed order: repair, faces, color, then upscale.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <RestorationOptionsPicker
-            value={workspace.pendingOptions}
-            disabled={workspace.optionsDisabled}
-            error={workspace.validationError}
-            onChange={(next) => workspace.setOptions(next)}
-          />
-
+  const panel = (
+    // The options picker's own legend says "Adjustments" (#72).
+    <AdjustmentsSidebar
+      hideTitle
+      footer={
+        <>
           {workspace.isStale && (
             <p className="text-muted-foreground flex items-start gap-2 text-sm">
               <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               {STALE_PREVIEW_MESSAGE}
             </p>
           )}
-
           {workspace.error && (
             <Alert variant="destructive">
               <CircleAlertIcon aria-hidden="true" />
@@ -116,8 +93,6 @@ export function RestorePanel({
               </AlertDescription>
             </Alert>
           )}
-        </CardContent>
-        <CardFooter className="flex-col items-stretch gap-3">
           <Button
             className="w-full"
             disabled={primaryAction.disabled}
@@ -129,12 +104,53 @@ export function RestorePanel({
           <p
             role="status"
             aria-live="polite"
-            className="text-muted-foreground text-sm"
+            className="text-muted-foreground text-sm empty:hidden"
           >
             {workspace.statusMessage}
           </p>
-        </CardFooter>
-      </Card>
-    </section>
+        </>
+      }
+    >
+      <RestorationOptionsPicker
+        value={workspace.pendingOptions}
+        disabled={workspace.optionsDisabled}
+        error={workspace.validationError}
+        onChange={(next) => workspace.setOptions(next)}
+      />
+      <AdjustmentsSection title="Image size">
+        <ImageMetadata
+          original={original}
+          options={workspace.pendingOptions}
+          sizeRules={sizeRules}
+          output={output}
+        />
+      </AdjustmentsSection>
+    </AdjustmentsSidebar>
+  );
+
+  return (
+    <WorkspaceShell title="Restore your photo" toolbar={toolbar} panel={panel}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <CompareImages
+          originalSrc={originalImageUrl}
+          restoredSrc={result?.imageUrl}
+          viewport={viewport}
+          mode={mode}
+          onModeChange={setMode}
+          // In fullscreen the toolbar is out of view: the canvas brings its own.
+          controls={viewport.isFullscreen}
+        />
+        {busy && !result && (
+          // Visual only: the status line announces the progress.
+          <div
+            aria-hidden="true"
+            className="bg-background/80 absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-lg text-sm font-medium backdrop-blur-sm"
+          >
+            <DecorativeSpinner className="size-5" />
+            Restoring…
+          </div>
+        )}
+      </div>
+    </WorkspaceShell>
   );
 }

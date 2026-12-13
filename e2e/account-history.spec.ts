@@ -32,10 +32,18 @@ test("an account keeps its restorations across logging out and back in, then del
   await expectNoAxeViolations(page);
 
   await entries.first().getByRole("link").click();
-  await expect(page).toHaveTitle("Your restored photo · Unfade");
+  // The dev server may still be compiling the workspace on first visit.
+  await expect(page).toHaveTitle("Your restored photo · Unfade", {
+    timeout: 30_000,
+  });
+  // The read-only workspace (#71): its h1 is for screen readers, and the
+  // Details panel holds the summary.
   await expect(
-    page.getByRole("heading", { name: "Your restored photo" }),
-  ).toBeVisible();
+    page.getByRole("heading", { level: 1, name: "Your restored photo" }),
+  ).toBeAttached();
+  await expect(
+    page.getByRole("complementary", { name: "Details" }),
+  ).toContainText("General restoration");
   await expect(
     page.getByRole("slider", { name: "Compare before and after" }),
   ).toBeVisible();

@@ -37,11 +37,11 @@ export async function expectNoAxeViolations(page: Page): Promise<void> {
 }
 
 /**
- * The app's error alert. Scoped to <main>: Next's route announcer is also a
- * role="alert" element.
+ * The app's error alert. Scoped to <main> and the workspace's panel
+ * (<aside>, #71): Next's route announcer is also a role="alert" element.
  */
 export function appAlert(page: Page) {
-  return page.getByRole("main").getByRole("alert");
+  return page.locator("main, aside").getByRole("alert");
 }
 
 export const PHOTO_NAME = "grandma 1952.jpg";
@@ -70,7 +70,7 @@ export async function uploadPhoto(page: Page): Promise<string> {
   await page.getByLabel("Choose a photo").setInputFiles(await samplePhoto());
   await page.waitForURL(/\/photos\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await expect(
-    page.getByRole("heading", { name: "Restore this photo" }),
+    page.getByRole("complementary", { name: "Adjustments" }),
   ).toBeVisible();
   return page.url().split("/").pop() ?? "";
 }

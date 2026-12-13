@@ -27,7 +27,10 @@ test("upload, restore, compare, and download a photo", async ({ page }) => {
   await expectNoAxeViolations(page);
 
   await uploadPhoto(page);
-  await expect(page.getByRole("img", { name: "Original photo" })).toBeVisible();
+  // On the canvas (#68, #71) the photo has a size once it has loaded.
+  await expect(page.getByRole("img", { name: "Original photo" })).toBeVisible({
+    timeout: 15_000,
+  });
   await expectNoAxeViolations(page);
 
   await page

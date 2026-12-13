@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RestorationView } from "@/lib/restoration-jobs/restoration-view";
 import { NO_OPTIONS_MESSAGE } from "@/lib/validation/restoration-options";
 import { expectNoAxeViolations } from "@/test/axe";
-import { RestorePanel } from "./restore-panel";
+import { RestorePanel, STALE_PREVIEW_MESSAGE } from "./restore-panel";
 import { POLL_INTERVAL_MS } from "./use-restoration-job";
 
 const PHOTO_ID = "6f1c2f8e-6c1b-4d55-9a57-3f1a3c2b9d10";
@@ -59,11 +59,18 @@ afterEach(() => {
 });
 
 const ORIGINAL_URL = `/api/photos/${PHOTO_ID}/image`;
+const ORIGINAL_SIZE = { width: 640, height: 480 };
+const SIZE_RULES = { maxInputSide: null, exact: true };
 
 function setup() {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const utils = render(
-    <RestorePanel photoId={PHOTO_ID} originalImageUrl={ORIGINAL_URL} />,
+    <RestorePanel
+      photoId={PHOTO_ID}
+      originalImageUrl={ORIGINAL_URL}
+      original={ORIGINAL_SIZE}
+      sizeRules={SIZE_RULES}
+    />,
   );
   return { user, ...utils };
 }
@@ -521,5 +528,130 @@ describe("RestorePanel comparison (#13)", () => {
         "/api/restorations/r1/download?format=jpeg",
       );
     });
+  });
+});
+
+describe("RestorePanel workspace layout (#71)", () => {
+  const toolbar = () => screen.getByRole("toolbar", { name: "Image tools" });
+  const panel = () =>
+    screen.getByRole("complementary", { name: "Adjustments" });
+  // Works with the picker's checkbox names and with #72's switches and "2×".
+  const colorization = () =>
+    screen.queryByRole("checkbox", { name: "Colorization" }) ??
+    screen.getByRole("switch", { name: "Colorization" });
+  const twoTimes = () => screen.getByRole("radio", { name: /^2[x×]$/ });
+
+  it("lays out a toolbar and canvas in main, and the Adjustments panel beside it", () => {
+    server({});
+    const { container } = setup();
+
+    const main = screen.getByRole("main");
+    expect(main).toContainElement(toolbar());
+    expect(
+      within(main).getByRole("region", { name: "Photo" }),
+    ).toBeInTheDocument();
+    expect(
+      within(toolbar()).getByRole("button", { name: "Zoom in" }),
+    ).toBeInTheDocument();
+    expect(
+      within(toolbar()).getByRole("button", { name: "Fullscreen" }),
+    ).toBeInTheDocument();
+    // Nothing to compare yet.
+    expect(
+      screen.queryByRole("radiogroup", { name: "Comparison view" }),
+    ).not.toBeInTheDocument();
+
+    expect(colorization()).toBeInTheDocument();
+    expect(panel()).toContainElement(primaryButton());
+    expect(panel()).toContainElement(screen.getByRole("status"));
+    const shell = container.querySelector('[data-slot="workspace-shell"]');
+    expect(shell).toContainElement(primaryButton());
+    expect(
+      container.querySelector('[data-slot="adjustments-footer"]'),
+    ).toContainElement(primaryButton());
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("puts the comparison view and the downloads in the toolbar once there's a result", async () => {
+    server({
+      post: [ok(view("r1", "processing"), 201)],
+      get: [ok(view("r1", "succeeded"))],
+    });
+    const { user } = setup();
+    await user.click(primaryButton());
+    await tick();
+    await screen.findByRole("img", { name: "Restored photo" });
+
+    expect(
+      within(toolbar()).getByRole("radiogroup", { name: "Comparison view" }),
+    ).toBeInTheDocument();
+    expect(
+      within(toolbar()).getByRole("link", { name: "Download PNG" }),
+    ).toHaveAttribute("href", "/api/restorations/r1/download?format=png");
+
+    await user.click(
+      within(toolbar()).getByRole("radio", { name: "Side by side" }),
+    );
+    expect(screen.getByRole("figure", { name: "After" })).toBeInTheDocument();
+  });
+
+  it("shows a short state label in the toolbar while restoring", async () => {
+    server({ post: [ok(view("r1", "processing"), 201)] });
+    const { user } = setup();
+
+    await user.click(primaryButton());
+
+    expect(within(toolbar()).getByText("Restoring")).toBeInTheDocument();
+  });
+
+  it("shows the original's size and the expected output in the panel", async () => {
+    server({});
+    const { user } = setup();
+
+    // Original, and the same size expected while upscaling is off.
+    expect(within(panel()).getAllByText("640 × 480 px · 0.31 MP")).toHaveLength(
+      2,
+    );
+    await user.click(twoTimes());
+
+    expect(
+      within(panel()).getByText("1280 × 960 px · 1.2 MP"),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the error, Retry, and the stale notice in the panel footer", async () => {
+    server({
+      post: [
+        ok(view("r1", "processing"), 201),
+        ok(view("r2", "processing"), 201),
+      ],
+      get: [
+        ok(view("r1", "succeeded")),
+        ok(view("r2", "failed", { error: "The restoration failed." })),
+      ],
+    });
+    const { user, container } = setup();
+    await user.click(primaryButton());
+    await tick();
+    await screen.findByRole("img", { name: "Restored photo" });
+    await user.click(colorization());
+    await user.click(primaryButton());
+    await tick();
+
+    const footer = container.querySelector(
+      '[data-slot="adjustments-footer"]',
+    ) as HTMLElement;
+    expect(await within(footer).findByRole("alert")).toHaveTextContent(
+      "The restoration failed.",
+    );
+    expect(within(footer).getByText(STALE_PREVIEW_MESSAGE)).toBeInTheDocument();
+    expect(within(footer).getByRole("button", { name: "Retry" })).toBeEnabled();
+  });
+
+  it("has no axe violations before a result", async () => {
+    server({});
+    const { container } = setup();
+
+    await expectNoAxeViolations(container);
   });
 });
