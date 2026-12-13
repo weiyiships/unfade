@@ -83,14 +83,6 @@ Limits:
    `SELFHOSTED_RESTORER_URL=https://<you>-<space>.hf.space`, and
    `SELFHOSTED_RESTORER_TOKEN` to the same secret.
 
-## In-browser upscaling model
-
-`export_onnx.py` exports Real-ESRGAN x2plus to `weights/realesrgan-x2plus.onnx`
-(about 67 MB) and checks it against PyTorch. It needs `onnx` and `onnxruntime`
-in the venv (not in the Space image). Upload the file to a Hugging Face model
-repo and set `NEXT_PUBLIC_UPSCALE_MODEL_URL` in Vercel to its
-`https://huggingface.co/<you>/<repo>/resolve/main/realesrgan-x2plus.onnx` URL.
-
 ## Limits
 
 - CPU only: a restoration takes from about 30 seconds to several minutes, more

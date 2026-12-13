@@ -9,7 +9,6 @@ import {
   restorationOptionsSchema,
 } from "@/lib/validation/restoration-options";
 import { CompareImages } from "./compare-images";
-import { BrowserUpscaleButton } from "./browser-upscale-button";
 import { DownloadRestoredPhoto } from "./download-restored-photo";
 import { RestorationOptionsPicker } from "./restoration-options-picker";
 import { Alert, AlertDescription } from "./ui/alert";
@@ -114,13 +113,7 @@ export function RestorePanel({
             )}
           </div>
           {shownResult && (
-            <>
-              <DownloadRestoredPhoto restorationId={shownResult.id} />
-              <BrowserUpscaleButton
-                key={shownResult.imageUrl}
-                src={shownResult.imageUrl}
-              />
-            </>
+            <DownloadRestoredPhoto restorationId={shownResult.id} />
           )}
         </CardContent>
       </Card>
