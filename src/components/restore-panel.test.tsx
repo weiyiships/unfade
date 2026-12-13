@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RestorationView } from "@/lib/restoration-jobs/restoration-view";
 import { NO_OPTIONS_MESSAGE } from "@/lib/validation/restoration-options";
 import { expectNoAxeViolations } from "@/test/axe";
-import { RestorePanel } from "./restore-panel";
+import { RestorePanel, STALE_PREVIEW_MESSAGE } from "./restore-panel";
 import { POLL_INTERVAL_MS } from "./use-restoration-job";
 
 const PHOTO_ID = "6f1c2f8e-6c1b-4d55-9a57-3f1a3c2b9d10";
@@ -26,12 +26,27 @@ const view = (
 
 type Reply = Response | Error;
 
-/** Scripted server: POST and GET answers are taken in order. */
-function server(script: { post?: Reply[]; get?: Reply[] }) {
+const HISTORY_URL = `/api/photos/${PHOTO_ID}/restorations`;
+
+/**
+ * Scripted server: POST and GET answers are taken in order. The history
+ * list (#75) loads once on mount; it answers `history` (empty by default)
+ * and isn't counted in `calls`.
+ */
+function server(script: {
+  post?: Reply[];
+  get?: Reply[];
+  history?: unknown[];
+}) {
   const calls: Array<{ method: string; url: string; body: unknown }> = [];
+  const historyCalls: string[] = [];
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? "GET";
+      if (method === "GET" && String(input) === HISTORY_URL) {
+        historyCalls.push(String(input));
+        return Response.json({ restorations: script.history ?? [] });
+      }
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ method, url: String(input), body });
       const queue = method === "POST" ? script.post : script.get;
@@ -42,7 +57,7 @@ function server(script: { post?: Reply[]; get?: Reply[] }) {
     },
   );
   vi.stubGlobal("fetch", fetchMock);
-  return { calls };
+  return { calls, historyCalls };
 }
 
 const ok = (restoration: RestorationView, status = 200) =>
@@ -60,11 +75,18 @@ afterEach(() => {
 });
 
 const ORIGINAL_URL = `/api/photos/${PHOTO_ID}/image`;
+const ORIGINAL_SIZE = { width: 640, height: 480 };
+const SIZE_RULES = { maxInputSide: null, exact: true };
 
 function setup() {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const utils = render(
-    <RestorePanel photoId={PHOTO_ID} originalImageUrl={ORIGINAL_URL} />,
+    <RestorePanel
+      photoId={PHOTO_ID}
+      originalImageUrl={ORIGINAL_URL}
+      original={ORIGINAL_SIZE}
+      sizeRules={SIZE_RULES}
+    />,
   );
   return { user, ...utils };
 }
@@ -451,33 +473,36 @@ describe("RestorePanel comparison (#13)", () => {
     await expectNoAxeViolations(container);
   });
 
-  describe("download links (#14)", () => {
-    const pngLink = () => screen.queryByRole("link", { name: "Download PNG" });
-    const jpegLink = () =>
-      screen.queryByRole("link", { name: "Download JPEG" });
+  describe("export (#14, #74)", () => {
+    const exportButton = () => screen.getByRole("button", { name: "Export" });
 
-    it("offers no download before there's a result", () => {
+    /** Opens Export and returns the PNG link's href, then closes it again. */
+    async function pngHref(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(exportButton());
+      const dialog = screen.getByRole("dialog", { name: "Export photo" });
+      const href = within(dialog)
+        .getByRole("link", { name: "Download PNG" })
+        .getAttribute("href");
+      await user.keyboard("{Escape}");
+      return href;
+    }
+
+    it("disables Export before there's a result", () => {
       server({});
       setup();
 
-      expect(pngLink()).not.toBeInTheDocument();
-      expect(jpegLink()).not.toBeInTheDocument();
+      expect(exportButton()).toBeDisabled();
     });
 
-    it("offers PNG and JPEG downloads of the result being compared", async () => {
-      await restoredOnce();
+    it("exports the result being compared", async () => {
+      const { user } = await restoredOnce();
 
-      expect(pngLink()).toHaveAttribute(
-        "href",
+      expect(await pngHref(user)).toBe(
         "/api/restorations/r1/download?format=png",
       );
-      expect(jpegLink()).toHaveAttribute(
-        "href",
-        "/api/restorations/r1/download?format=jpeg",
-      );
     });
 
-    it("keeps downloading the shown result during a rerun, then switches to the new one", async () => {
+    it("pauses Export during a rerun, then exports the new result", async () => {
       const { user } = await restoredOnce({
         post: [ok(view("r2", "processing"), 201)],
         get: [ok(view("r2", "processing")), ok(view("r2", "succeeded"))],
@@ -486,23 +511,23 @@ describe("RestorePanel comparison (#13)", () => {
       await user.click(screen.getByRole("switch", { name: "Colorization" }));
       await user.click(restoreButton());
       await tick();
-      expect(pngLink()).toHaveAttribute(
-        "href",
-        "/api/restorations/r1/download?format=png",
+      expect(exportButton()).toBeDisabled();
+      expect(restoredImage()).toHaveAttribute(
+        "src",
+        "/api/restorations/r1/image",
       );
 
       await tick();
-      expect(pngLink()).toHaveAttribute(
-        "href",
-        "/api/restorations/r2/download?format=png",
-      );
       expect(restoredImage()).toHaveAttribute(
         "src",
         "/api/restorations/r2/image",
       );
+      expect(await pngHref(user)).toBe(
+        "/api/restorations/r2/download?format=png",
+      );
     });
 
-    it("keeps downloading the shown result after a failed rerun", async () => {
+    it("keeps exporting the shown result after a failed rerun", async () => {
       const { user } = await restoredOnce({
         post: [ok(view("r2", "processing"), 201)],
         get: [ok(view("r2", "failed", { error: "The restoration failed." }))],
@@ -513,10 +538,243 @@ describe("RestorePanel comparison (#13)", () => {
       await tick();
 
       expect(await screen.findByRole("alert")).toBeInTheDocument();
-      expect(jpegLink()).toHaveAttribute(
-        "href",
-        "/api/restorations/r1/download?format=jpeg",
+      expect(await pngHref(user)).toBe(
+        "/api/restorations/r1/download?format=png",
       );
     });
+  });
+});
+
+describe("RestorePanel workspace layout (#71)", () => {
+  const toolbar = () => screen.getByRole("toolbar", { name: "Image tools" });
+  const panel = () =>
+    screen.getByRole("complementary", { name: "Adjustments" });
+  // Works with the picker's checkbox names and with #72's switches and "2×".
+  const colorization = () =>
+    screen.queryByRole("checkbox", { name: "Colorization" }) ??
+    screen.getByRole("switch", { name: "Colorization" });
+  const twoTimes = () => screen.getByRole("radio", { name: /^2[x×]$/ });
+
+  it("lays out a toolbar and canvas in main, and the Adjustments panel beside it", () => {
+    server({});
+    const { container } = setup();
+
+    const main = screen.getByRole("main");
+    expect(main).toContainElement(toolbar());
+    expect(
+      within(main).getByRole("region", { name: "Photo" }),
+    ).toBeInTheDocument();
+    expect(
+      within(toolbar()).getByRole("button", { name: "Zoom in" }),
+    ).toBeInTheDocument();
+    expect(
+      within(toolbar()).getByRole("button", { name: "Fullscreen" }),
+    ).toBeInTheDocument();
+    // Nothing to compare yet.
+    expect(
+      screen.queryByRole("radiogroup", { name: "Comparison view" }),
+    ).not.toBeInTheDocument();
+
+    expect(colorization()).toBeInTheDocument();
+    expect(panel()).toContainElement(primaryButton());
+    expect(panel()).toContainElement(screen.getByRole("status"));
+    const shell = container.querySelector('[data-slot="workspace-shell"]');
+    expect(shell).toContainElement(primaryButton());
+    expect(
+      container.querySelector('[data-slot="adjustments-footer"]'),
+    ).toContainElement(primaryButton());
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("puts the comparison view and Export in the toolbar once there's a result", async () => {
+    server({
+      post: [ok(view("r1", "processing"), 201)],
+      get: [ok(view("r1", "succeeded"))],
+    });
+    const { user } = setup();
+    await user.click(primaryButton());
+    await tick();
+    await screen.findByRole("img", { name: "Restored photo" });
+
+    expect(
+      within(toolbar()).getByRole("radiogroup", { name: "Comparison view" }),
+    ).toBeInTheDocument();
+    expect(
+      within(toolbar()).getByRole("button", { name: "Export" }),
+    ).toBeEnabled();
+
+    await user.click(
+      within(toolbar()).getByRole("radio", { name: "Side by side" }),
+    );
+    expect(screen.getByRole("figure", { name: "After" })).toBeInTheDocument();
+  });
+
+  it("shows a short state label in the toolbar while restoring", async () => {
+    server({ post: [ok(view("r1", "processing"), 201)] });
+    const { user } = setup();
+
+    await user.click(primaryButton());
+
+    expect(within(toolbar()).getByText("Restoring")).toBeInTheDocument();
+  });
+
+  it("shows the original's size and the expected output in the panel", async () => {
+    server({});
+    const { user } = setup();
+
+    // Original, and the same size expected while upscaling is off.
+    expect(within(panel()).getAllByText("640 × 480 px · 0.31 MP")).toHaveLength(
+      2,
+    );
+    await user.click(twoTimes());
+
+    expect(
+      within(panel()).getByText("1280 × 960 px · 1.2 MP"),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the error, Retry, and the stale notice in the panel footer", async () => {
+    server({
+      post: [
+        ok(view("r1", "processing"), 201),
+        ok(view("r2", "processing"), 201),
+      ],
+      get: [
+        ok(view("r1", "succeeded")),
+        ok(view("r2", "failed", { error: "The restoration failed." })),
+      ],
+    });
+    const { user, container } = setup();
+    await user.click(primaryButton());
+    await tick();
+    await screen.findByRole("img", { name: "Restored photo" });
+    await user.click(colorization());
+    await user.click(primaryButton());
+    await tick();
+
+    const footer = container.querySelector(
+      '[data-slot="adjustments-footer"]',
+    ) as HTMLElement;
+    expect(await within(footer).findByRole("alert")).toHaveTextContent(
+      "The restoration failed.",
+    );
+    expect(within(footer).getByText(STALE_PREVIEW_MESSAGE)).toBeInTheDocument();
+    expect(within(footer).getByRole("button", { name: "Retry" })).toBeEnabled();
+  });
+
+  it("loads the photo's history into the panel, and shows an earlier result from it", async () => {
+    const { historyCalls } = server({
+      history: [
+        {
+          id: "r0",
+          options: { restore: true, faces: false, colorize: false },
+          createdAt: "2026-12-01T10:00:00.000Z",
+          resultImageUrl: "/api/restorations/r0/image",
+        },
+      ],
+    });
+    const { user } = setup();
+
+    const history = await within(panel()).findByRole("region", {
+      name: "History",
+    });
+    expect(historyCalls).toEqual([HISTORY_URL]);
+    await user.click(
+      await within(history).findByRole("button", { name: /^Result 1:/ }),
+    );
+    expect(
+      await screen.findByRole("img", { name: "Restored photo" }),
+    ).toHaveAttribute("src", "/api/restorations/r0/image");
+
+    await user.click(
+      within(history).getByRole("button", { name: "Restore original" }),
+    );
+    expect(
+      screen.queryByRole("img", { name: "Restored photo" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the processing steps by the primary action, without a second live region (#73)", async () => {
+    server({
+      post: [
+        ok(
+          view("r1", "processing", {
+            steps: [
+              { kind: "restore", status: "completed" },
+              { kind: "colorize", status: "processing" },
+            ],
+          }),
+          201,
+        ),
+      ],
+    });
+    const { user, container } = setup();
+    await user.click(colorization());
+    await user.click(primaryButton());
+
+    const footer = container.querySelector(
+      '[data-slot="adjustments-footer"]',
+    ) as HTMLElement;
+    const steps = await within(footer).findByRole("list", {
+      name: "Processing steps",
+    });
+    expect(steps).toHaveTextContent("Colorization");
+    expect(within(footer).getByText(/^Step 2 of 2/)).not.toHaveAttribute(
+      "aria-live",
+    );
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("says what to do next under a failure (#73)", async () => {
+    server({
+      post: [ok(view("r1", "processing"), 201)],
+      get: [
+        ok(
+          view("r1", "failed", {
+            error: "The restoration didn't work this time. Please try again.",
+          }),
+        ),
+      ],
+    });
+    const { user, container } = setup();
+    await user.click(primaryButton());
+    await tick();
+
+    const footer = container.querySelector(
+      '[data-slot="adjustments-footer"]',
+    ) as HTMLElement;
+    expect(await within(footer).findByRole("alert")).toHaveTextContent(
+      "Select Retry to run the same options on the same photo.",
+    );
+  });
+
+  it("disables Export while a rerun is processing (#73)", async () => {
+    server({
+      post: [
+        ok(view("r1", "processing"), 201),
+        ok(view("r2", "processing"), 201),
+      ],
+      get: [ok(view("r1", "succeeded"))],
+    });
+    const { user } = setup();
+    await user.click(primaryButton());
+    await tick();
+    await screen.findByRole("img", { name: "Restored photo" });
+    const exportButton = within(toolbar()).getByRole("button", {
+      name: "Export",
+    });
+    expect(exportButton).toBeEnabled();
+
+    await user.click(colorization());
+    await user.click(primaryButton());
+
+    expect(exportButton).toBeDisabled();
+  });
+
+  it("has no axe violations before a result", async () => {
+    server({});
+    const { container } = setup();
+
+    await expectNoAxeViolations(container);
   });
 });
