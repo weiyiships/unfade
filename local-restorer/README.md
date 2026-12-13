@@ -16,8 +16,7 @@ small job API, for the Unfade app's optional `selfhosted` provider. See
 works.
 
 **Not free:** as of December 2026, Hugging Face requires a PRO subscription
-to host Docker Spaces, even on CPU basic (the API answers `402`). The free path
-in Unfade is in-browser upscaling (below), not this restorer.
+to host Docker Spaces, even on CPU basic (the API answers `402`).
 
 ## Deploy to a Hugging Face Space (PRO)
 
@@ -35,14 +34,6 @@ in Unfade is in-browser upscaling (below), not this restorer.
 4. In Vercel, set `RESTORATION_PROVIDER=selfhosted`,
    `SELFHOSTED_RESTORER_URL=https://<you>-<space>.hf.space`, and
    `SELFHOSTED_RESTORER_TOKEN` to the same secret.
-
-## In-browser upscaling model
-
-`export_onnx.py` exports Real-ESRGAN x2plus to `weights/realesrgan-x2plus.onnx`
-(about 67 MB) and checks it against PyTorch. It needs `onnx` and `onnxruntime`
-in the venv (not in the Space image). Upload the file to a Hugging Face model
-repo and set `NEXT_PUBLIC_UPSCALE_MODEL_URL` in Vercel to its
-`https://huggingface.co/<you>/<repo>/resolve/main/realesrgan-x2plus.onnx` URL.
 
 ## Limits
 
