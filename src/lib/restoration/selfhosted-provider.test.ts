@@ -13,6 +13,7 @@ const job: RestorationJob = {
   imageUrl: IMAGE,
   steps: [{ kind: "restore" }, { kind: "upscale", factor: 2 }],
   attempt: 1,
+  inputSize: { width: 640, height: 480 },
 };
 
 type Call = { url: string; init: RequestInit | undefined };
@@ -89,6 +90,25 @@ describe("parseSelfhostedEnv", () => {
 });
 
 describe("SelfhostedProvider.start", () => {
+  it.each([2, 4] as const)(
+    "sends upscale factor %i to the restorer unchanged, and not the input size (#70)",
+    async (factor) => {
+      const { restorer, calls } = provider(
+        json({ id: ID, status: "queued" }, 202),
+      );
+      await restorer.start({
+        ...job,
+        steps: [{ kind: "restore" }, { kind: "upscale", factor }],
+      });
+      const body = JSON.parse(String(calls[0].init?.body));
+      expect(body.steps).toEqual([
+        { kind: "restore" },
+        { kind: "upscale", factor },
+      ]);
+      expect(body).not.toHaveProperty("inputSize");
+    },
+  );
+
   it("posts the image and every step in one job, with the token", async () => {
     const { restorer, calls } = provider(
       json({ id: ID, status: "queued" }, 202),

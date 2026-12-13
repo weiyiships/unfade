@@ -1,3 +1,4 @@
+import type { ImageSize } from "@/lib/domain/image-dimensions";
 import type { RestorationStep } from "@/lib/domain/restoration-options";
 
 export type RestorationJob = {
@@ -9,6 +10,12 @@ export type RestorationJob = {
    * the fake can fail only the first one, for the e2e retry path (#20).
    */
   attempt: number;
+  /**
+   * The original photo's pixel size, as stored with the photo. Real providers
+   * ignore it; the fake returns an image of this size times the upscale
+   * factor, so dimension tests and e2e are meaningful (#70).
+   */
+  inputSize: ImageSize;
 };
 
 export type ProviderStatus =

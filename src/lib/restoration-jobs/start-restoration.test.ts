@@ -53,6 +53,7 @@ describe("startRestoration", () => {
         { kind: "upscale", factor: 2 },
       ],
       attempt: 1,
+      inputSize: { width: 640, height: 480 },
     });
     expect(await storedRow(result.restoration.id)).toMatchObject({
       photoId: photo.id,
@@ -61,6 +62,31 @@ describe("startRestoration", () => {
       provider: "replicate",
       optionsJson: { restore: true, faces: true, colorize: false, upscale: 2 },
     });
+  });
+
+  it("starts every rerun from the original photo, so upscaling never compounds (#70)", async () => {
+    const owner = visitor();
+    const { photo, store } = await createOwnedPhoto(testDb(), owner);
+    const provider = stubProvider();
+    for (const upscale of [4, 4] as const) {
+      await startRestoration({
+        db: testDb(),
+        store,
+        provider,
+        providerName: "fake",
+        owner,
+        photoId: photo.id,
+        checkLimit: allow,
+        options: { upscale },
+      });
+    }
+
+    const original = await store.providerUrl(photo.originalUrl);
+    for (const [job] of provider.start.mock.calls) {
+      expect(job.imageUrl).toBe(original);
+      expect(job.inputSize).toEqual({ width: 640, height: 480 });
+    }
+    expect(provider.start).toHaveBeenCalledTimes(2);
   });
 
   it("numbers each restoration of a photo, so the fake can fail only the first (#20)", async () => {
