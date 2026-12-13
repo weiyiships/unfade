@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectNoAxeViolations } from "@/test/axe";
-import { CompareImages } from "./compare-images";
+import { CompareImages, formatSize } from "./compare-images";
 
 const ORIGINAL = "/api/photos/p1/image";
 const RESTORED = "/api/restorations/r1/image";
@@ -347,6 +347,124 @@ describe("CompareImages zoom", () => {
 
     expect(frame()).toHaveAttribute("tabindex", "0");
     expect(frame()).toHaveClass("overflow-auto");
+  });
+});
+
+describe("CompareImages resolution", () => {
+  /** jsdom never decodes images, so set the natural size and fire load. */
+  function load(img: HTMLElement, width: number, height: number) {
+    Object.defineProperty(img, "naturalWidth", { value: width });
+    Object.defineProperty(img, "naturalHeight", { value: height });
+    fireEvent.load(img);
+  }
+  const sizeOf = (side: "original" | "restored") =>
+    screen.getByTestId(`${side}-size`);
+
+  it("shows nothing until a photo has loaded", () => {
+    setup();
+
+    expect(screen.queryByTestId("original-size")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("restored-size")).not.toBeInTheDocument();
+  });
+
+  it("shows each photo's pixel size under Before and After in slider view", () => {
+    setup();
+
+    load(original(), 640, 480);
+    load(restored(), 2560, 1920);
+
+    expect(sizeOf("original")).toHaveTextContent("640 × 480 px");
+    expect(sizeOf("restored")).toHaveTextContent("2560 × 1920 px");
+  });
+
+  it("says how much larger the restored photo is, so upscaling is visible", () => {
+    setup();
+
+    load(original(), 640, 480);
+    load(restored(), 1280, 960);
+
+    expect(sizeOf("restored")).toHaveTextContent("1280 × 960 px (2× larger)");
+  });
+
+  it("shows no scale when the restored photo is the same size", () => {
+    setup();
+
+    load(original(), 640, 480);
+    load(restored(), 640, 480);
+
+    expect(sizeOf("restored")).toHaveTextContent(
+      /^Restored size: 640 × 480 px$/,
+    );
+  });
+
+  it("never rounds a large shrink down to 0×", () => {
+    expect(
+      formatSize({ width: 1, height: 1 }, { width: 640, height: 480 }),
+    ).toBe("1 × 1 px (0.0016× smaller)");
+    expect(
+      formatSize({ width: 1920, height: 1440 }, { width: 640, height: 480 }),
+    ).toBe("1920 × 1440 px (3× larger)");
+    expect(
+      formatSize({ width: 1000, height: 1000 }, { width: 3000, height: 3000 }),
+    ).toBe("1000 × 1000 px (0.33× smaller)");
+  });
+
+  it("names each size for screen readers even though the captions are hidden", () => {
+    setup();
+
+    load(original(), 640, 480);
+
+    expect(sizeOf("original")).toHaveTextContent("Original size: 640 × 480 px");
+    expect(sizeOf("original").closest("[aria-hidden='true']")).toBeNull();
+  });
+
+  it("keeps the sizes in side-by-side view, outside each figure's name", async () => {
+    const user = userEvent.setup();
+    setup();
+    load(original(), 640, 480);
+    load(restored(), 1280, 960);
+
+    await user.click(screen.getByRole("button", { name: "Side by side" }));
+
+    const before = screen.getByRole("figure", { name: "Before" });
+    const after = screen.getByRole("figure", { name: "After" });
+    expect(within(before).getByTestId("original-size")).toHaveTextContent(
+      "640 × 480 px",
+    );
+    expect(within(after).getByTestId("restored-size")).toHaveTextContent(
+      "1280 × 960 px (2× larger)",
+    );
+  });
+
+  it("reads the size of a photo that loaded before React attached", () => {
+    Object.defineProperty(HTMLImageElement.prototype, "complete", {
+      configurable: true,
+      get() {
+        return true;
+      },
+    });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", {
+      configurable: true,
+      get() {
+        return 800;
+      },
+    });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalHeight", {
+      configurable: true,
+      get() {
+        return 600;
+      },
+    });
+    try {
+      setup();
+      expect(sizeOf("original")).toHaveTextContent("800 × 600 px");
+    } finally {
+      for (const key of ["complete", "naturalWidth", "naturalHeight"]) {
+        delete (
+          HTMLImageElement.prototype as unknown as Record<string, unknown>
+        )[key];
+      }
+    }
   });
 });
 
