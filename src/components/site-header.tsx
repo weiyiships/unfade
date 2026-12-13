@@ -5,14 +5,17 @@ import { Button } from "@/components/ui/button";
 import { getOwnerFromCookies } from "@/lib/session/request-owner";
 import { LogoutButton } from "./logout-button";
 
-/** Top bar: log in and sign up for visitors; My photos and log out for account users. */
+/**
+ * Top bar: the brand and links to the homepage's sections, then log in and
+ * sign up for visitors, or My photos and log out for account users.
+ */
 export async function SiteHeader() {
   const owner = await getOwnerFromCookies(await cookies());
   const loggedIn = owner?.kind === "user";
 
   return (
     <header className="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 w-full border-b backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2 px-4">
+      <div className="mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between gap-2 px-4">
         <Link
           href="/"
           className="focus-visible:ring-ring/50 flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold outline-none focus-visible:ring-3"
@@ -22,6 +25,18 @@ export async function SiteHeader() {
           </span>
           Unfade
         </Link>
+        {/* Room for these only from md; on phones the sections are a scroll away. */}
+        <nav
+          aria-label="Main"
+          className="text-muted-foreground mr-auto ml-4 hidden items-center gap-1 md:flex"
+        >
+          <Button variant="ghost" asChild>
+            <Link href="/#how-it-works">How it works</Link>
+          </Button>
+          <Button variant="ghost" asChild>
+            <Link href="/#faq">FAQ</Link>
+          </Button>
+        </nav>
         <nav aria-label="Account" className="flex items-center gap-1">
           {loggedIn ? (
             <>

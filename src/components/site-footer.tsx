@@ -6,7 +6,7 @@
 export function SiteFooter() {
   return (
     <footer className="border-t lg:[body:has([data-slot=workspace-shell])_&]:hidden">
-      <div className="text-muted-foreground mx-auto w-full max-w-5xl px-4 py-6 text-sm">
+      <div className="text-muted-foreground mx-auto w-full max-w-[1200px] px-4 py-6 text-sm">
         Your photos are private: only you can see them, and they&apos;re used
         only to restore them. Photos restored without an account are deleted at
         the first daily cleanup after 24 hours.

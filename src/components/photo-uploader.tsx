@@ -52,7 +52,7 @@ const errorSchema = z.object({ error: z.object({ message: z.string() }) });
  * storage, and open it for restoring (#8, FR-1). Image bytes never pass
  * through our server: only a token request and a small JSON save do.
  */
-export function PhotoUploader() {
+export function PhotoUploader({ className }: { className?: string } = {}) {
   const router = useRouter();
   const inputId = useId();
   const hintId = useId();
@@ -161,7 +161,7 @@ export function PhotoUploader() {
   const previewUrl = "previewUrl" in state ? state.previewUrl : null;
 
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div className={cn("flex w-full flex-col gap-4", className)}>
       <Empty
         data-testid="drop-zone"
         onDragOver={(event) => {
@@ -171,7 +171,8 @@ export function PhotoUploader() {
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
         className={cn(
-          "border transition-colors",
+          // Grows to fill a taller parent (the homepage card).
+          "flex-1 border transition-colors",
           dragging ? "border-primary bg-muted" : "bg-muted/30",
         )}
       >

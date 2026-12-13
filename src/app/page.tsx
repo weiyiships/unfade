@@ -1,10 +1,7 @@
-import {
-  EraserIcon,
-  type LucideIcon,
-  PaletteIcon,
-  ScanFaceIcon,
-  ScalingIcon,
-} from "lucide-react";
+import { FeatureShowcase } from "@/components/feature-showcase";
+import { HomeFaq } from "@/components/home/home-faq";
+import { HowItWorks } from "@/components/home/how-it-works";
+import { TrustRow } from "@/components/home/trust-row";
 import { PhotoUploader } from "@/components/photo-uploader";
 import {
   Card,
@@ -13,80 +10,61 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  OPTION_DESCRIPTIONS,
-  OPTION_LABELS,
-  PIPELINE_ORDER,
-  type StepKind,
-} from "@/lib/domain/restoration-options";
 
-const OPTION_ICONS: Record<StepKind, LucideIcon> = {
-  restore: EraserIcon,
-  faces: ScanFaceIcon,
-  colorize: PaletteIcon,
-  upscale: ScalingIcon,
-};
+/** The homepage's one content width, shared with the header and footer. */
+const CONTAINER = "mx-auto w-full max-w-[1200px] px-4";
 
 /** Upload an old photo to restore it (#8, US-1). No account needed. */
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 py-8 md:py-12">
-      <div className="grid items-start gap-8 lg:grid-cols-[1fr_26rem]">
-        <div className="flex flex-col gap-2 lg:pt-6">
-          <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-4xl">
-            Bring an old photo back
-          </h1>
-          <p className="text-muted-foreground max-w-prose text-base">
-            Upload a faded, blurry, or scratched photo and restore it in your
-            browser. No account needed.
-          </p>
-        </div>
-        <Card>
+    <main className="flex flex-col pb-16 md:pb-24">
+      <section
+        aria-labelledby="hero-heading"
+        className={`${CONTAINER} flex flex-col items-center gap-4 pt-12 pb-10 text-center md:pt-20 md:pb-14`}
+      >
+        <h1
+          id="hero-heading"
+          className="max-w-3xl text-4xl font-semibold tracking-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.05]"
+        >
+          Bring an old photo back
+        </h1>
+        <p className="text-muted-foreground max-w-xl text-base text-balance md:text-lg">
+          Upload a faded, blurry, or scratched photo and restore it with AI. No
+          account needed.
+        </p>
+      </section>
+
+      {/* From lg the examples sit on the left and the upload card on the
+          right, stretched to the grid's full height. Below lg the card comes
+          first, so the upload stays near the top on phones. */}
+      <div
+        className={`${CONTAINER} grid gap-6 lg:grid-cols-[minmax(0,1fr)_30rem]`}
+      >
+        <Card className="lg:col-start-2 lg:row-start-1">
           <CardHeader>
-            <CardTitle>Upload a photo</CardTitle>
+            <CardTitle className="text-base">Upload a photo</CardTitle>
             <CardDescription>
               You&apos;ll choose what to fix on the next screen.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <PhotoUploader />
+          <CardContent className="flex flex-1 flex-col">
+            <PhotoUploader className="flex-1" />
           </CardContent>
         </Card>
+        <div className="lg:col-start-1 lg:row-start-1">
+          <FeatureShowcase />
+        </div>
       </div>
 
-      <section
-        aria-labelledby="options-heading"
-        className="flex flex-col gap-4"
-      >
-        <h2
-          id="options-heading"
-          className="text-lg font-semibold tracking-tight"
-        >
-          What it can fix
-        </h2>
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {PIPELINE_ORDER.map((kind) => {
-            const Icon = OPTION_ICONS[kind];
-            return (
-              <li
-                key={kind}
-                className="flex flex-col gap-2 rounded-lg border p-4"
-              >
-                <Icon
-                  className="text-muted-foreground size-4"
-                  aria-hidden="true"
-                />
-                <span className="text-sm font-medium">
-                  {OPTION_LABELS[kind]}
-                </span>
-                <span className="text-muted-foreground text-sm">
-                  {OPTION_DESCRIPTIONS[kind]}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <div className={`${CONTAINER} mt-12 md:mt-16`}>
+        <TrustRow />
+      </div>
+      <div className={`${CONTAINER} mt-16 md:mt-24`}>
+        <HowItWorks />
+      </div>
+      <div className={`${CONTAINER} mt-16 md:mt-24`}>
+        <HomeFaq />
+      </div>
     </main>
   );
 }
