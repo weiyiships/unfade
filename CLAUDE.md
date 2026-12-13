@@ -52,7 +52,7 @@ Definition of done for any task: `npm run lint && npm run format:check && npm ru
 - **UI:** Tailwind CSS 4 + shadcn/ui + lucide-react
 - **AI restoration:** open-source models behind one provider interface: Replicate (default), Gemini, or optional `selfhosted` (the FastAPI restorer in `local-restorer/`, on any Docker host; not free on Hugging Face).
 - **Image storage:** Vercel Blob, private access
-- **Image conversion:** `sharp`, server-side, for PNG/JPEG downloads only (`src/lib/images/convert-image.ts`). A download already in the requested format is sent byte for byte; conversions never resize.
+- **Image conversion:** `sharp`, server-side, for PNG/JPEG downloads only (`src/lib/images/convert-image.ts`). A download already in the requested format is sent byte for byte unless a JPEG quality is asked for (export dialog, #74); conversions never resize.
 - **Database:** Postgres (Neon via Vercel Marketplace) with Drizzle ORM and drizzle-kit migrations
 - **Validation & auth:** Zod, `jose` (JWT cookies), bcryptjs (cost 12)
 - **Testing:** Vitest + React Testing Library, Playwright
