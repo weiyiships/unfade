@@ -38,6 +38,10 @@ test("a failed restoration shows an error, and Retry reuses the photo", async ({
     "The restoration didn't work this time. Please try again.",
     { timeout: RESTORE_TIMEOUT },
   );
+  // What to do next (#73), under the error.
+  await expect(alert).toContainText(
+    "Select Retry to run the same options on the same photo.",
+  );
   await expectNoAxeViolations(page);
 
   await page.getByRole("button", { name: "Retry", exact: true }).click();

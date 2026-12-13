@@ -502,7 +502,7 @@ describe("RestorePanel comparison (#13)", () => {
       );
     });
 
-    it("keeps exporting the shown result during a rerun, then switches to the new one", async () => {
+    it("pauses Export during a rerun, then exports the new result", async () => {
       const { user } = await restoredOnce({
         post: [ok(view("r2", "processing"), 201)],
         get: [ok(view("r2", "processing")), ok(view("r2", "succeeded"))],
@@ -511,8 +511,10 @@ describe("RestorePanel comparison (#13)", () => {
       await user.click(screen.getByRole("switch", { name: "Colorization" }));
       await user.click(restoreButton());
       await tick();
-      expect(await pngHref(user)).toBe(
-        "/api/restorations/r1/download?format=png",
+      expect(exportButton()).toBeDisabled();
+      expect(restoredImage()).toHaveAttribute(
+        "src",
+        "/api/restorations/r1/image",
       );
 
       await tick();
@@ -690,6 +692,83 @@ describe("RestorePanel workspace layout (#71)", () => {
     expect(
       screen.queryByRole("img", { name: "Restored photo" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the processing steps by the primary action, without a second live region (#73)", async () => {
+    server({
+      post: [
+        ok(
+          view("r1", "processing", {
+            steps: [
+              { kind: "restore", status: "completed" },
+              { kind: "colorize", status: "processing" },
+            ],
+          }),
+          201,
+        ),
+      ],
+    });
+    const { user, container } = setup();
+    await user.click(colorization());
+    await user.click(primaryButton());
+
+    const footer = container.querySelector(
+      '[data-slot="adjustments-footer"]',
+    ) as HTMLElement;
+    const steps = await within(footer).findByRole("list", {
+      name: "Processing steps",
+    });
+    expect(steps).toHaveTextContent("Colorization");
+    expect(within(footer).getByText(/^Step 2 of 2/)).not.toHaveAttribute(
+      "aria-live",
+    );
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
+
+  it("says what to do next under a failure (#73)", async () => {
+    server({
+      post: [ok(view("r1", "processing"), 201)],
+      get: [
+        ok(
+          view("r1", "failed", {
+            error: "The restoration didn't work this time. Please try again.",
+          }),
+        ),
+      ],
+    });
+    const { user, container } = setup();
+    await user.click(primaryButton());
+    await tick();
+
+    const footer = container.querySelector(
+      '[data-slot="adjustments-footer"]',
+    ) as HTMLElement;
+    expect(await within(footer).findByRole("alert")).toHaveTextContent(
+      "Select Retry to run the same options on the same photo.",
+    );
+  });
+
+  it("disables Export while a rerun is processing (#73)", async () => {
+    server({
+      post: [
+        ok(view("r1", "processing"), 201),
+        ok(view("r2", "processing"), 201),
+      ],
+      get: [ok(view("r1", "succeeded"))],
+    });
+    const { user } = setup();
+    await user.click(primaryButton());
+    await tick();
+    await screen.findByRole("img", { name: "Restored photo" });
+    const exportButton = within(toolbar()).getByRole("button", {
+      name: "Export",
+    });
+    expect(exportButton).toBeEnabled();
+
+    await user.click(colorization());
+    await user.click(primaryButton());
+
+    expect(exportButton).toBeDisabled();
   });
 
   it("has no axe violations before a result", async () => {

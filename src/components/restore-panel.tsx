@@ -6,6 +6,7 @@ import type { ImageSize, OutputSizeRules } from "@/lib/domain/image-dimensions";
 import { CompareImages, type CompareMode } from "./compare-images";
 import { ExportDialog } from "./export-dialog";
 import { ImageMetadata } from "./image-metadata";
+import { ProcessingSteps } from "./processing-steps";
 import { RestorationHistory } from "./restoration-history";
 import { RestorationOptionsPicker } from "./restoration-options-picker";
 import { Alert, AlertDescription } from "./ui/alert";
@@ -32,13 +33,13 @@ export const STALE_PREVIEW_MESSAGE =
  * the result with the original (FR-4) on the canvas.
  *
  * - Toolbar: comparison view, zoom, fullscreen, a short state label, and
- *   Export (#74) for the shown result.
+ *   Export (#74) for the shown result, off while a run is in flight.
  * - Canvas: the original alone, then the comparison. The last result stays
  *   on screen during a rerun and after a failed one.
  * - Adjustments panel: the options, the image size, and the history (#75)
- *   in its body; the stale
- *   notice, the error, the primary action, and the live status line in its
- *   footer, so they are always in view.
+ *   in its body; the stale notice, the error and its next step, the
+ *   processing steps (#73), the primary action, and the live status line in
+ *   its footer, so they are always in view.
  *
  * The state and labels come from `useRestoreWorkspace` (#69).
  */
@@ -85,7 +86,8 @@ export function RestorePanel({
       status={<WorkspaceStatusBadge status={workspace.status} />}
       end={
         <ExportDialog
-          restorationId={result?.id ?? null}
+          // Not while a run is in flight (#73): the shown result is about to change.
+          restorationId={workspace.exportDisabled ? null : (result?.id ?? null)}
           size={measured}
           defaultName={fileName}
         />
@@ -110,9 +112,16 @@ export function RestorePanel({
               <CircleAlertIcon aria-hidden="true" />
               <AlertDescription>
                 <p>{workspace.error}</p>
+                {workspace.errorNextStep && <p>{workspace.errorNextStep}</p>}
               </AlertDescription>
             </Alert>
           )}
+          {/* The status line below already announces progress. */}
+          <ProcessingSteps
+            steps={workspace.steps}
+            stage={workspace.stage}
+            announce={false}
+          />
           <Button
             className="w-full"
             disabled={primaryAction.disabled}

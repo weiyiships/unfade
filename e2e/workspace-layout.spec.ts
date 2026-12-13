@@ -63,7 +63,7 @@ test.describe("at 1440×900", () => {
       toolbar.getByRole("radiogroup", { name: "Comparison view" }),
     ).toBeVisible();
     await expect(
-      toolbar.getByRole("link", { name: "Download PNG" }),
+      toolbar.getByRole("button", { name: "Export" }),
     ).toBeInViewport();
     await expect(
       page.getByRole("button", { name: "Apply changes", exact: true }),
@@ -85,9 +85,10 @@ test.describe("at 1440×900", () => {
   }) => {
     await uploadPhoto(page);
     await restore(page);
-    const png = page.getByRole("link", { name: "Download PNG" });
-    const href = (await png.getAttribute("href")) ?? "";
-    const restorationId = href.split("/")[3];
+    const restored = page.getByRole("img", { name: "Restored photo" }).first();
+    const src = (await restored.getAttribute("src")) ?? "";
+    const restorationId = src.split("/")[3];
+    expect(restorationId).toBeTruthy();
 
     await page.goto(`/restorations/${restorationId}`);
 
@@ -100,6 +101,11 @@ test.describe("at 1440×900", () => {
     await expect(
       page.getByRole("link", { name: "Restore again with different options" }),
     ).toBeInViewport({ ratio: 1 });
+    await expect(
+      page
+        .getByRole("toolbar", { name: "Image tools" })
+        .getByRole("button", { name: "Export" }),
+    ).toBeEnabled();
     await expect(
       page.getByRole("slider", { name: "Compare before and after" }),
     ).toBeAttached();
