@@ -36,7 +36,7 @@ test("zoom, fit, 100%, Space+drag pan, and the shortcut list", async ({
   await slider.blur();
 
   // Space + drag pans, even over the divider, and leaves the divider alone.
-  const canvas = page.getByRole("region", { name: "Photo" });
+  const canvas = page.getByRole("region", { name: "Before and after" });
   const box = await canvas.boundingBox();
   expect(box).toBeTruthy();
   if (!box) return;
