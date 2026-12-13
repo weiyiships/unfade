@@ -16,19 +16,22 @@ Unfade deploys to Vercel through its GitHub integration (#6). `main` deploys to 
 
 `.env.example` lists every variable the app reads, with no values. `src/test/deploy-config.test.ts` fails if one of the variables below is missing from it, or if it gains a real value.
 
-| Variable                | Production        | Preview               | Set by           |
-| ----------------------- | ----------------- | --------------------- | ---------------- |
-| `DATABASE_URL`          | Neon database     | Same Neon database    | Neon integration |
-| `RESTORATION_PROVIDER`  | `replicate`       | `fake` or `replicate` | Team member      |
-| `REPLICATE_API_TOKEN`   | Secret, Sensitive | Not set (uses `fake`) | Team member      |
-| `SESSION_SECRET`        | Secret, Sensitive | Secret, Sensitive     | Team member      |
-| `IMAGE_STORE`           | Not set (`blob`)  | Not set (`blob`)      | Default          |
-| `BLOB_READ_WRITE_TOKEN` | Blob store        | Same Blob store       | Blob connection  |
-| `CRON_SECRET`           | Secret, Sensitive | Not needed            | Team member      |
+| Variable                    | Production        | Preview               | Set by            |
+| --------------------------- | ----------------- | --------------------- | ----------------- |
+| `DATABASE_URL`              | Neon database     | Same Neon database    | Neon integration  |
+| `RESTORATION_PROVIDER`      | `selfhosted`      | `fake` or `replicate` | Team member       |
+| `REPLICATE_API_TOKEN`       | Secret, Sensitive | Not set (uses `fake`) | Team member       |
+| `SELFHOSTED_RESTORER_URL`   | Tunnel URL        | Not set (uses `fake`) | `serve-public.sh` |
+| `SELFHOSTED_RESTORER_TOKEN` | Secret, Sensitive | Not set (uses `fake`) | Team member       |
+| `SESSION_SECRET`            | Secret, Sensitive | Secret, Sensitive     | Team member       |
+| `IMAGE_STORE`               | Not set (`blob`)  | Not set (`blob`)      | Default           |
+| `BLOB_READ_WRITE_TOKEN`     | Blob store        | Same Blob store       | Blob connection   |
+| `CRON_SECRET`               | Secret, Sensitive | Not needed            | Team member       |
 
 - Production, Preview, and Development share one Neon database: the integration sets a single `DATABASE_URL` for all three. PR previews and local dev therefore read and write production data. Give Preview its own database (for example, Neon branches per preview) before real users arrive.
 - Mark tokens **Sensitive** so they can't be read back from the dashboard.
 - `RESTORATION_PROVIDER=fake` on Preview keeps PR previews from spending Replicate credits. Switch a preview to `replicate` only for a deliberate live check, and add `REPLICATE_API_TOKEN` to Preview for it.
+- Production restores with the open-source models in `local-restorer/`, run on a team member's computer behind a Cloudflare quick tunnel, because Replicate needs paid credit. `local-restorer/serve-public.sh` starts both, sets `SELFHOSTED_RESTORER_URL` to the new tunnel URL, and redeploys production; restorations fail while it isn't running. Setup and limits: [`local-restorer/README.md`](../local-restorer/README.md#serve-it-from-your-computer-free). To go back to Replicate, set `RESTORATION_PROVIDER=replicate` and redeploy.
 - `SESSION_SECRET` signs the visitor cookie (and later the login cookie, #15). Without it, every route that reads or starts a session returns 500, including uploads. Generate one with `openssl rand -base64 48`, at least 32 characters, and use a different value per environment.
 - Like the database, all environments share one Blob store, so previews read and write production images.
 - `CRON_SECRET` protects the daily visitor cleanup (see [Cron jobs](#cron-jobs)). Generate one with `openssl rand -hex 32`: Vercel needs letters and digits only, and the route refuses anything shorter than 16. Preview doesn't need it, because Vercel runs crons only on production.
