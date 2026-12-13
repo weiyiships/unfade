@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { StepProgress } from "@/lib/domain/processing-steps";
+import { USER_MESSAGE_NEXT_STEPS } from "@/lib/restoration-jobs/user-messages";
 import type { RestorationOptionsInput } from "@/lib/validation/restoration-options";
 import {
   apiErrorSchema,
@@ -21,12 +23,39 @@ export const CLIENT_MESSAGES = {
   noResult: "We couldn't load the restored photo. Please try again.",
 } as const;
 
+const CLIENT_MESSAGE_NEXT_STEPS: Record<
+  (typeof CLIENT_MESSAGES)[keyof typeof CLIENT_MESSAGES],
+  string
+> = {
+  [CLIENT_MESSAGES.startFailed]:
+    USER_MESSAGE_NEXT_STEPS[CLIENT_MESSAGES.startFailed],
+  [CLIENT_MESSAGES.gone]:
+    "Reload the page. If the photo is gone, upload it again to start over.",
+  [CLIENT_MESSAGES.unreachable]:
+    "Check your internet connection, then select Retry.",
+  [CLIENT_MESSAGES.noResult]:
+    "Select Retry to run the same options on the same photo.",
+};
+
+/**
+ * The next step to suggest for a known failure message (#73), or null for
+ * one we don't know (such as the rate limit, which already says when).
+ */
+export function errorNextStep(message: string): string | null {
+  const known: Record<string, string> = {
+    ...USER_MESSAGE_NEXT_STEPS,
+    ...CLIENT_MESSAGE_NEXT_STEPS,
+  };
+  return Object.hasOwn(known, message) ? known[message] : null;
+}
+
 export type JobState =
   | { phase: "idle" }
   | { phase: "starting" }
   | { phase: "running"; restoration: RestorationView }
   | { phase: "succeeded"; restoration: RestorationView }
-  | { phase: "failed"; message: string };
+  /** `steps`: the server's per-step status for the failed run, if known (#73). */
+  | { phase: "failed"; message: string; steps?: StepProgress[] | null };
 
 /** A finished job: what `onSettled` receives. */
 export type SettledJob = Extract<JobState, { phase: "succeeded" | "failed" }>;
@@ -51,6 +80,7 @@ function toState(restoration: RestorationView): JobState {
       return {
         phase: "failed",
         message: restoration.error ?? CLIENT_MESSAGES.startFailed,
+        steps: restoration.steps,
       };
     default:
       return { phase: "running", restoration };

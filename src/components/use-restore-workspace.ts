@@ -2,6 +2,12 @@
 
 import { useCallback, useMemo, useReducer, useRef } from "react";
 import {
+  type ProcessingStepItem,
+  processingStage,
+  processingStepItems,
+} from "@/lib/domain/processing-steps";
+import { orderOptions } from "@/lib/domain/restoration-options";
+import {
   initialWorkspace,
   isStale,
   primaryAction,
@@ -18,6 +24,8 @@ import type {
 } from "@/lib/validation/restoration-options";
 import {
   CLIENT_MESSAGES,
+  errorNextStep,
+  type JobState,
   type SettledJob,
   useRestorationJob,
 } from "./use-restoration-job";
@@ -43,7 +51,31 @@ export type RestoreWorkspace = {
   statusMessage: string;
   /** The options can't change while a run is in flight. */
   optionsDisabled: boolean;
+  /** A run is starting or running (#73). */
+  isProcessing: boolean;
+  /**
+   * Export and download wait for the run in flight, though the earlier result
+   * stays on screen (#73).
+   */
+  exportDisabled: boolean;
+  /**
+   * The running or failed run's steps in pipeline order (#73). A status is
+   * null when the provider doesn't report per-step status. Empty when no run
+   * is in flight, and after a failure whose failed step isn't known.
+   */
+  steps: ProcessingStepItem[];
+  /** One line for the current stage, e.g. "Step 2 of 3: Face enhancement", or "". */
+  stage: string;
+  /** What to do next after a known failure, while `status` is "failed". */
+  errorNextStep: string | null;
 };
+
+/** The server's per-step status for the current run, if it sent one. */
+function serverSteps(job: JobState) {
+  if (job.phase === "running") return job.restoration.steps;
+  if (job.phase === "failed") return job.steps ?? null;
+  return null;
+}
 
 /**
  * The restore workspace (#69): the pure `workspaceReducer` driven by the
@@ -74,7 +106,23 @@ export function useRestoreWorkspace(photoId: string): RestoreWorkspace {
         : { type: "failed", message: CLIENT_MESSAGES.noResult },
     );
   }, []);
-  const { start } = useRestorationJob(photoId, { onSettled });
+  const { start, state: job } = useRestorationJob(photoId, { onSettled });
+
+  const { status, requested } = state;
+  const progress = serverSteps(job);
+  const feedback = useMemo(() => {
+    if (!requested || (status !== "processing" && status !== "failed")) {
+      return { steps: [], stage: "" };
+    }
+    const items = processingStepItems(orderOptions(requested), progress);
+    if (
+      status === "failed" &&
+      !items.some((item) => item.status === "failed")
+    ) {
+      return { steps: [], stage: "" };
+    }
+    return { steps: items, stage: processingStage(items, status) };
+  }, [status, requested, progress]);
 
   const startable = useMemo(() => startableOptions(state), [state]);
   const onClick = useCallback(() => {
@@ -104,5 +152,13 @@ export function useRestoreWorkspace(photoId: string): RestoreWorkspace {
     isStale: isStale(state),
     statusMessage: statusMessage(state),
     optionsDisabled: state.status === "processing",
+    isProcessing: state.status === "processing",
+    exportDisabled: state.status === "processing",
+    steps: feedback.steps,
+    stage: feedback.stage,
+    errorNextStep:
+      state.status === "failed" && state.error
+        ? errorNextStep(state.error)
+        : null,
   };
 }

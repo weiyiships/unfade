@@ -20,6 +20,7 @@ const view = (
   error: null,
   resultImageUrl:
     status === "succeeded" ? `/api/restorations/${id}/image` : null,
+  steps: null,
   ...extra,
 });
 
