@@ -74,8 +74,15 @@ const download = (
   owner: Owner | null,
   restorationId: string,
   format: unknown,
+  extra: { name?: unknown; quality?: unknown } = {},
 ) =>
-  downloadRestoredImage({ db: testDb(), store, owner, restorationId, format });
+  downloadRestoredImage({
+    db: testDb(),
+    store,
+    owner,
+    restorationId,
+    query: { format, ...extra },
+  });
 
 async function bytesOf(response: Response) {
   return new Uint8Array(await response.arrayBuffer());
@@ -204,6 +211,107 @@ describe("downloadRestoredImage", () => {
           message: "Choose PNG or JPEG.",
         },
       });
+    },
+  );
+
+  it("names the file as the owner chose, with the format's extension (#74)", async () => {
+    const owner = visitor();
+    const stored = await pngBytes();
+    const { restoration } = await seed(owner, { bytes: stored });
+
+    const png = await download(owner, restoration.id, "png", {
+      name: "Wedding 1960.jpg",
+    });
+    const jpeg = await download(owner, restoration.id, "jpeg", {
+      name: "Wedding 1960",
+    });
+
+    expect(png.headers.get("content-disposition")).toBe(
+      `attachment; filename="Wedding 1960.png"; filename*=UTF-8''Wedding%201960.png`,
+    );
+    // A chosen name alone doesn't re-encode the stored PNG.
+    expect(await bytesOf(png)).toEqual(stored);
+    expect(jpeg.headers.get("content-disposition")).toContain(
+      "filename*=UTF-8''Wedding%201960.jpg",
+    );
+  });
+
+  it("cleans a chosen name like the default, so it can't escape a folder or break the header", async () => {
+    const owner = visitor();
+    const { restoration } = await seed(owner);
+
+    const response = await download(owner, restoration.id, "png", {
+      name: "../../etc/pa\r\nss<wd>",
+    });
+
+    expect(response.headers.get("content-disposition")).toBe(
+      `attachment; filename="pa ss_wd_.png"; filename*=UTF-8''pa%20ss_wd_.png`,
+    );
+  });
+
+  it.each(["", "  ", "../.."])(
+    "falls back to the default name for the chosen name %j",
+    async (name) => {
+      const owner = visitor();
+      const { restoration } = await seed(owner);
+
+      const response = await download(owner, restoration.id, "png", { name });
+
+      expect(response.headers.get("content-disposition")).toContain(
+        `filename="family-restored.png"`,
+      );
+    },
+  );
+
+  it("encodes a JPEG at the requested quality, at full resolution (#74)", async () => {
+    const owner = visitor();
+    const { restoration } = await seed(owner);
+
+    const low = await bytesOf(
+      await download(owner, restoration.id, "jpeg", { quality: "60" }),
+    );
+    const high = await bytesOf(
+      await download(owner, restoration.id, "jpeg", { quality: "100" }),
+    );
+
+    expect(low).not.toEqual(high);
+    for (const bytes of [low, high]) {
+      expect(await sharp(bytes).metadata()).toMatchObject({
+        format: "jpeg",
+        width: WIDTH,
+        height: HEIGHT,
+      });
+    }
+  });
+
+  it.each([
+    ["a quality with PNG", "png", { quality: "80" }],
+    ["a quality below 60", "jpeg", { quality: "59" }],
+    ["a quality above 100", "jpeg", { quality: "101" }],
+    ["a repeated quality", "jpeg", { quality: ["80", "90"] }],
+    ["a name that is too long", "png", { name: "a".repeat(256) }],
+    ["a repeated name", "png", { name: ["a", "b"] }],
+  ])(
+    "answers %s with the same 400, owned or not",
+    async (_label, format, extra) => {
+      const owner = visitor();
+      const { restoration } = await seed(owner);
+
+      const responses = await Promise.all([
+        download(owner, restoration.id, format, extra),
+        download(null, randomUUID(), format, extra),
+      ]);
+
+      expect(responses.map((r) => r.status)).toEqual([400, 400]);
+      for (const response of responses) {
+        expect(response.headers.get("content-disposition")).toBeNull();
+        expect(await response.json()).toEqual({
+          error: {
+            code: "invalid_export",
+            message: "Check the file name and JPEG quality.",
+          },
+        });
+      }
     },
   );
 
