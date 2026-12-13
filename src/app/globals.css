@@ -116,3 +116,112 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Homepage before and after tiles (AutoCompare, AutoCompareGroup). The group
+ * gives one tile at a time `data-playing`, and that tile plays one 6.8s
+ * reveal: the restored photo wipes in from the left to halfway (1.25s),
+ * pauses there so both versions show side by side (0.8s), finishes (1.25s),
+ * holds (2s), and wipes back out (1.5s). Keyframe stops are those times over
+ * 6.8s. Tiles not playing rest on the original. Only clip-path, transform,
+ * and opacity animate, so nothing causes layout. `--pos` places the divider
+ * by hand; under reduced motion nothing plays and it is a still 50/50 split.
+ */
+.auto-compare {
+  --pos: 50%;
+  --auto-compare-ease: cubic-bezier(0.65, 0, 0.35, 1);
+}
+.auto-compare-after {
+  clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+}
+.auto-compare-divider {
+  transform: translateX(var(--pos));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* At rest: the original, no divider. */
+  .auto-compare[data-mode="auto"] {
+    --pos: 0%;
+  }
+  .auto-compare[data-mode="auto"] .auto-compare-line {
+    opacity: 0;
+  }
+  .auto-compare[data-mode="auto"][data-playing] .auto-compare-after {
+    animation: auto-compare-reveal 6.8s;
+  }
+  .auto-compare[data-mode="auto"][data-playing] .auto-compare-divider {
+    animation: auto-compare-move 6.8s;
+  }
+  .auto-compare[data-mode="auto"][data-playing] .auto-compare-line {
+    animation: auto-compare-line 6.8s;
+  }
+  .auto-compare:is([data-paused], [data-tab-hidden])
+    :is(.auto-compare-after, .auto-compare-divider, .auto-compare-line) {
+    animation-play-state: paused;
+  }
+  /* Easing back to the original after an interaction (RETURN_MS). */
+  .auto-compare[data-mode="returning"] .auto-compare-after {
+    transition: clip-path 700ms var(--auto-compare-ease);
+  }
+  .auto-compare[data-mode="returning"] .auto-compare-divider {
+    transition: transform 700ms var(--auto-compare-ease);
+  }
+  .auto-compare[data-mode="returning"] .auto-compare-line {
+    opacity: 0;
+    transition: opacity 700ms var(--auto-compare-ease);
+  }
+}
+
+@keyframes auto-compare-reveal {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  18.382%,
+  30.147% {
+    clip-path: inset(0 50% 0 0);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  48.529%,
+  77.941% {
+    clip-path: inset(0 0 0 0);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+@keyframes auto-compare-move {
+  0% {
+    transform: translateX(0%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  18.382%,
+  30.147% {
+    transform: translateX(50%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  48.529%,
+  77.941% {
+    transform: translateX(100%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+/* The line shows while it moves or rests halfway, never parked on an edge. */
+@keyframes auto-compare-line {
+  0%,
+  48.529%,
+  77.941%,
+  100% {
+    opacity: 0;
+  }
+  2.941%,
+  46.324%,
+  80.882%,
+  97.059% {
+    opacity: 1;
+  }
+}

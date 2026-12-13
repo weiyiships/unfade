@@ -37,6 +37,14 @@ describe("SiteHeader", () => {
     expect(html).not.toContain('href="/my-photos"');
   });
 
+  it("links to the homepage's sections in a main navigation", async () => {
+    const html = renderToStaticMarkup(await SiteHeader());
+
+    expect(html).toContain('aria-label="Main"');
+    expect(html).toContain('href="/#how-it-works"');
+    expect(html).toContain('href="/#faq"');
+  });
+
   it("offers log out to a logged-in user", async () => {
     cookies[USER_COOKIE] = await issueUserToken(
       randomUUID(),
