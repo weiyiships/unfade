@@ -75,6 +75,16 @@ describe("WorkspaceToolbar (#71)", () => {
     ).toBeInTheDocument();
   });
 
+  it("has a Keyboard shortcuts button (#76)", () => {
+    setup();
+
+    expect(
+      within(screen.getByRole("toolbar")).getByRole("button", {
+        name: "Keyboard shortcuts",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("has no axe violations", async () => {
     const { container } = setup({ end: <a href="/d">Download PNG</a> });
 

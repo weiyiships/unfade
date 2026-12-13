@@ -102,6 +102,33 @@ describe("RestorationViewer (#71)", () => {
     expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
   });
 
+  it("moves through the history with the keyboard (#76)", async () => {
+    const { user } = setup();
+    const history = await within(panel()).findByRole("region", {
+      name: "History",
+    });
+    await within(history).findByRole("button", { name: /^Result 2:/ });
+
+    await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    expect(restored()).toHaveAttribute("src", "/api/restorations/r2/image");
+
+    await user.keyboard("{Control>}z{/Control}");
+    expect(restored()).toHaveAttribute("src", "/api/restorations/r1/image");
+
+    await user.keyboard("{Control>}y{/Control}");
+    expect(restored()).toHaveAttribute("src", "/api/restorations/r2/image");
+  });
+
+  it("lists the keyboard shortcuts from the toolbar (#76)", () => {
+    setup();
+
+    expect(
+      within(screen.getByRole("toolbar")).getByRole("button", {
+        name: "Keyboard shortcuts",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("has no axe violations", async () => {
     const { container } = setup();
     await within(panel()).findByRole("button", { name: /^Result 1:/ });
