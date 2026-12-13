@@ -22,7 +22,7 @@ Old photographs become blurry, faded, scratched, or damaged over time. People wh
 ## 4. Non-goals
 
 - Manual editing tools (brushes, layers, cropping, curves, or retouching)
-- Training our own restoration models. Running existing open-source models (GFPGAN, Real-ESRGAN, SCUNet, DDColor) in the browser (free 2x upscaling) or on our own server is in scope.
+- Training our own restoration models. Running existing open-source models (GFPGAN, Real-ESRGAN, SCUNet, DDColor) on our own server is in scope.
 - Video restoration or batch processing of whole albums (v1)
 - Physical photo scanning, printing, or ordering prints
 - Payments, subscriptions, or credit systems
@@ -120,18 +120,18 @@ Each story rests on an assumption to test (Mom Test).
 
 ## 9. Technical approach
 
-| Layer          | Choice                                                                                                                                                                                                                                   |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Framework      | Next.js (App Router), TypeScript                                                                                                                                                                                                         |
-| UI             | Tailwind CSS + shadcn/ui                                                                                                                                                                                                                 |
-| AI restoration | Replicate by default (restoration, face enhancement, colorization, and upscaling models), or an optional self-hosted open-source restorer, behind one adapter; free 2x upscaling runs in the browser with ONNX Runtime Web (Real-ESRGAN) |
-| Image storage  | Vercel Blob (private) for originals and results                                                                                                                                                                                          |
-| DB             | Postgres (Neon via Vercel Marketplace)                                                                                                                                                                                                   |
-| ORM            | Drizzle                                                                                                                                                                                                                                  |
-| Job status     | Polling every 2 to 3s while a restoration runs                                                                                                                                                                                           |
-| Auth           | JWT in httpOnly cookies, email and password (bcrypt or argon2 hashing); route protection in Next.js middleware                                                                                                                           |
-| Tests          | Vitest (unit), Playwright (end-to-end upload, restore, and download flow)                                                                                                                                                                |
-| Deploy         | Vercel + GitHub Actions CI                                                                                                                                                                                                               |
+| Layer          | Choice                                                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Framework      | Next.js (App Router), TypeScript                                                                                                                              |
+| UI             | Tailwind CSS + shadcn/ui                                                                                                                                      |
+| AI restoration | Replicate by default (restoration, face enhancement, colorization, and upscaling models), or an optional self-hosted open-source restorer, behind one adapter |
+| Image storage  | Vercel Blob (private) for originals and results                                                                                                               |
+| DB             | Postgres (Neon via Vercel Marketplace)                                                                                                                        |
+| ORM            | Drizzle                                                                                                                                                       |
+| Job status     | Polling every 2 to 3s while a restoration runs                                                                                                                |
+| Auth           | JWT in httpOnly cookies, email and password (bcrypt or argon2 hashing); route protection in Next.js middleware                                                |
+| Tests          | Vitest (unit), Playwright (end-to-end upload, restore, and download flow)                                                                                     |
+| Deploy         | Vercel + GitHub Actions CI                                                                                                                                    |
 
 **Core data model (draft)**
 
