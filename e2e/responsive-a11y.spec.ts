@@ -187,10 +187,15 @@ test.describe("at 1440px", () => {
     const toolbar = page.getByRole("toolbar", { name: "Image tools" });
 
     for (const name of ["Zoom in", "Fullscreen"]) {
-      await toolbar.getByRole("button", { name }).hover();
+      const button = toolbar.getByRole("button", { name });
+      await button.hover();
       await expect(page.getByRole("tooltip")).toHaveText(name);
-      // Radix closes a tooltip on the pointer's next move outside it.
-      await page.mouse.move(0, 0, { steps: 4 });
+      // Radix closes a tooltip on the pointer's next move outside it. Move
+      // straight up into the header: a diagonal path can cross a neighboring
+      // toolbar button and open that one's tooltip instead.
+      const box = await button.boundingBox();
+      if (!box) throw new Error(`${name} has no layout`);
+      await page.mouse.move(box.x + box.width / 2, 0, { steps: 4 });
       await expect(page.getByRole("tooltip")).toHaveCount(0);
     }
     // At this width the comparison views show text, and keep their tooltips.
