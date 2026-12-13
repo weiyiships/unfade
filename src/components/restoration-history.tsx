@@ -13,7 +13,7 @@ import {
 
 export const HISTORY_COPY = {
   heading: "History",
-  hint: "Undo, Redo, and Restore original change which result is shown. They don't rerun anything or change your adjustments; Reset adjustments does that.",
+  hint: "Changes which result is shown. Nothing is rerun, and your adjustments stay as they are.",
   loading: "Loading earlier results…",
   empty: "Each result you restore is kept here.",
   original: "Original",
@@ -38,8 +38,8 @@ const itemClass = (selected: boolean) =>
     "flex min-h-11 w-full flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors",
     "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
     selected
-      ? "border-primary bg-muted"
-      : "border-border hover:bg-muted disabled:hover:bg-transparent",
+      ? "border-border bg-muted"
+      : "border-transparent hover:bg-muted disabled:hover:bg-transparent",
   );
 
 /**
@@ -63,7 +63,7 @@ export function RestorationHistory({
       className={cn("flex flex-col gap-3", className)}
     >
       <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="text-base font-medium">
+        <h2 id={headingId} className="text-sm font-medium">
           {HISTORY_COPY.heading}
         </h2>
         <p id={hintId} className="text-muted-foreground text-xs">
@@ -74,7 +74,6 @@ export function RestorationHistory({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           onClick={history.undo}
           disabled={!history.canUndo}
           aria-describedby={hintId}
@@ -85,7 +84,6 @@ export function RestorationHistory({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           onClick={history.redo}
           disabled={!history.canRedo}
           aria-describedby={hintId}
@@ -96,7 +94,6 @@ export function RestorationHistory({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           onClick={history.restoreOriginal}
           disabled={!history.canRestoreOriginal}
           aria-describedby={hintId}

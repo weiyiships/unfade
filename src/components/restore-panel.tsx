@@ -173,13 +173,12 @@ export function RestorePanel({
           controls={viewport.isFullscreen}
         />
         {busy && !result && (
-          // Visual only: the status line announces the progress.
+          // Visual only: the toolbar badge and the status line say it in words.
           <div
             aria-hidden="true"
-            className="bg-background/80 absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-lg text-sm font-medium backdrop-blur-sm"
+            className="bg-background/80 absolute inset-0 flex items-center justify-center rounded-lg"
           >
-            <DecorativeSpinner className="size-5" />
-            Restoring…
+            <DecorativeSpinner className="text-muted-foreground size-5" />
           </div>
         )}
       </div>

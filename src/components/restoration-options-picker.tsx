@@ -310,7 +310,6 @@ export function RestorationOptionsPicker({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             disabled={disabled || isDefault(value)}
             aria-describedby={resetHintId}
             onClick={() => emit({})}

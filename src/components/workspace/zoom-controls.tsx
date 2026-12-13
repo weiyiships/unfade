@@ -43,7 +43,7 @@ export function ZoomControls({
     >
       <IconTooltip label="Zoom out">
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
           aria-label="Zoom out"
           disabled={!viewport.canZoomOut}
@@ -55,7 +55,7 @@ export function ZoomControls({
       <DropdownMenu>
         <DropdownMenuTrigger asChild disabled={!ready}>
           <Button
-            variant="outline"
+            variant="ghost"
             aria-label={`Zoom ${viewport.zoomLabel}, presets`}
             className="min-w-20 tabular-nums"
           >
@@ -81,7 +81,7 @@ export function ZoomControls({
       </DropdownMenu>
       <IconTooltip label="Zoom in">
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
           aria-label="Zoom in"
           disabled={!viewport.canZoomIn}
@@ -92,7 +92,7 @@ export function ZoomControls({
       </IconTooltip>
       <IconTooltip label={fullscreenLabel}>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
           aria-label={fullscreenLabel}
           onClick={viewport.toggleFullscreen}
