@@ -39,6 +39,8 @@ WEIGHT_URLS = {
 
 # Inputs are shrunk to this long side first, so a local run stays fast and
 # within memory. Upscaling then runs on the smaller image (CLAUDE.md decision 6).
+# The app shows the expected output size from this cap: keep it equal to
+# SELFHOSTED_MAX_INPUT_SIDE in src/lib/restoration/output-size.ts (a test checks).
 MAX_SIDE = 1280
 TILE = 384
 TILE_PAD = 16
