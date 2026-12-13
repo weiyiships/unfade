@@ -259,4 +259,25 @@ describe("useRestoreWorkspace", () => {
       error: "We couldn't load the restored photo. Please try again.",
     });
   });
+
+  it("shows a saved result without starting a job or changing pending options (#75)", async () => {
+    server({});
+    const { result } = setup();
+    act(() => result.current.setOptions({ colorize: true }));
+
+    act(() =>
+      result.current.showResult(
+        { id: "r9", imageUrl: "/api/restorations/r9/image" },
+        { restore: true, faces: false, colorize: false },
+      ),
+    );
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({
+      status: "dirty",
+      result: { id: "r9", imageUrl: "/api/restorations/r9/image" },
+      appliedOptions: { restore: true, faces: false, colorize: false },
+      pendingOptions: { colorize: true },
+    });
+  });
 });
