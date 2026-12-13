@@ -1,7 +1,15 @@
 "use client";
 
 import { ChevronsLeftRightIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
-import { type UIEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type SyntheticEvent,
+  type UIEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
@@ -14,6 +22,51 @@ const SLIDE_START_PX = 8;
 
 /** "Before" and "After" labels under the photos. */
 const CAPTION = "text-muted-foreground text-xs font-medium";
+
+/** Pixel size of a loaded photo, as the browser decoded it. */
+export type ImageSize = { width: number; height: number };
+type Side = "original" | "restored";
+
+const SIZE_LABEL: Record<Side, string> = {
+  original: "Original size: ",
+  restored: "Restored size: ",
+};
+
+/**
+ * "640 × 480 px", plus "(2× larger)" on the restored side when its width
+ * differs from the original's, so the visitor can see whether upscaling ran.
+ */
+export function formatSize(size: ImageSize, original?: ImageSize): string {
+  const text = `${size.width} × ${size.height} px`;
+  if (!original || original.width === 0 || size.width === original.width) {
+    return text;
+  }
+  // Two significant digits: 2×, 1.5×, 0.33×, and never 0× for a big shrink.
+  const scale = Number((size.width / original.width).toPrecision(2));
+  if (scale === 1) return text;
+  return `${text} (${scale}× ${scale > 1 ? "larger" : "smaller"})`;
+}
+
+/** The photo's pixel size under its caption. Read aloud, unlike the caption row. */
+function SizeText({
+  side,
+  sizes,
+}: {
+  side: Side;
+  sizes: Partial<Record<Side, ImageSize>>;
+}) {
+  const size = sizes[side];
+  if (!size) return null;
+  return (
+    <span
+      data-testid={`${side}-size`}
+      className="text-muted-foreground text-xs tabular-nums"
+    >
+      <span className="sr-only">{SIZE_LABEL[side]}</span>
+      {formatSize(size, side === "restored" ? sizes.original : undefined)}
+    </span>
+  );
+}
 
 /** A photo frame: scrolls (and takes keyboard focus) only when zoomed in. */
 function frameProps(zoomed: boolean, label: string) {
@@ -66,6 +119,32 @@ export function CompareImages({
   // which would make the photo jump while dragging.
   const positionRef = useRef(position);
   positionRef.current = position;
+  const [sizes, setSizes] = useState<Partial<Record<Side, ImageSize>>>({});
+
+  const recordSize = useCallback((side: Side, img: HTMLImageElement) => {
+    const { naturalWidth: width, naturalHeight: height } = img;
+    if (!width || !height) return;
+    setSizes((prev) =>
+      prev[side]?.width === width && prev[side]?.height === height
+        ? prev
+        : { ...prev, [side]: { width, height } },
+    );
+  }, []);
+
+  /**
+   * Props that report an img's natural size: on load, and at mount for a
+   * cached photo that finished loading before React attached its handler.
+   */
+  function sizeProps(side: Side) {
+    return {
+      onLoad: (event: SyntheticEvent<HTMLImageElement>) =>
+        recordSize(side, event.currentTarget),
+      ref: (node: HTMLImageElement | null) => {
+        if (node?.complete) recordSize(side, node);
+      },
+    };
+  }
+
   const sliderLayer = useRef<HTMLDivElement | null>(null);
   /** The mouse button or finger pressed on the photo, if any, and where it started. */
   const press = useRef<{
@@ -225,6 +304,7 @@ export function CompareImages({
               <img
                 src={originalSrc}
                 alt="Original photo"
+                {...sizeProps("original")}
                 draggable={false}
                 className="block h-auto w-full select-none"
               />
@@ -232,6 +312,7 @@ export function CompareImages({
               <img
                 src={restoredSrc}
                 alt="Restored photo"
+                {...sizeProps("restored")}
                 draggable={false}
                 className="absolute inset-0 h-full w-full select-none"
                 style={{ clipPath: `inset(0 0 0 ${position}%)` }}
@@ -266,20 +347,31 @@ export function CompareImages({
               </span>
             </div>
           </div>
-          {/* Visual only: the range input names both sides for screen readers. */}
-          <div aria-hidden="true" className="flex justify-between">
-            <span className={CAPTION}>Before</span>
-            <span className={CAPTION}>After</span>
+          {/* The words are visual only: the range input names both sides
+              for screen readers. The sizes are read aloud. */}
+          <div className="flex justify-between gap-2">
+            <div className="flex flex-col items-start">
+              <span aria-hidden="true" className={CAPTION}>
+                Before
+              </span>
+              <SizeText side="original" sizes={sizes} />
+            </div>
+            <div className="flex flex-col items-end text-right">
+              <span aria-hidden="true" className={CAPTION}>
+                After
+              </span>
+              <SizeText side="restored" sizes={sizes} />
+            </div>
           </div>
         </>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {(
             [
-              [beforeId, "Before", originalSrc, "Original photo"],
-              [afterId, "After", restoredSrc, "Restored photo"],
+              [beforeId, "Before", originalSrc, "Original photo", "original"],
+              [afterId, "After", restoredSrc, "Restored photo", "restored"],
             ] as const
-          ).map(([id, caption, src, alt], index) => (
+          ).map(([id, caption, src, alt, side], index) => (
             <figure
               key={caption}
               aria-labelledby={id}
@@ -297,13 +389,18 @@ export function CompareImages({
                   <img
                     src={src}
                     alt={alt}
+                    {...sizeProps(side)}
                     draggable={false}
                     className="block h-auto w-full select-none"
                   />
                 </div>
               </div>
-              <figcaption id={id} className={cn("text-center", CAPTION)}>
-                {caption}
+              <figcaption className="flex flex-col items-center text-center">
+                {/* Only the caption names the figure; the size is extra detail. */}
+                <span id={id} className={CAPTION}>
+                  {caption}
+                </span>
+                <SizeText side={side} sizes={sizes} />
               </figcaption>
             </figure>
           ))}
