@@ -66,6 +66,7 @@ export default async function RestorationPage({
       <Card>
         <CardContent>
           <CompareImages
+            className="h-[min(70svh,40rem)]"
             originalSrc={`/api/photos/${photo.id}/image`}
             restoredSrc={`/api/restorations/${restoration.id}/image`}
           />
