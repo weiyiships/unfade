@@ -37,13 +37,19 @@ test("an account keeps its restorations across logging out and back in, then del
     timeout: 30_000,
   });
   // The read-only workspace (#71): its h1 is for screen readers, and the
-  // Details panel holds the summary.
+  // Details panel holds the summary. At 375px it opens in a sheet from the
+  // toolbar (#77).
   await expect(
     page.getByRole("heading", { level: 1, name: "Your restored photo" }),
   ).toBeAttached();
-  await expect(
-    page.getByRole("complementary", { name: "Details" }),
-  ).toContainText("General restoration");
+  await page
+    .getByRole("toolbar", { name: "Image tools" })
+    .getByRole("button", { name: "Details" })
+    .click();
+  const details = page.getByRole("dialog", { name: "Details" });
+  await expect(details).toContainText("General restoration");
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
   await expect(
     page.getByRole("slider", { name: "Compare before and after" }),
   ).toBeVisible();

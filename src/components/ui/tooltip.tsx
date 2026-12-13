@@ -53,4 +53,38 @@ function TooltipContent({
   );
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger };
+/**
+ * Unfade addition (#77): the tooltip every icon-only button gets. It repeats
+ * the button's `aria-label` for sighted mouse and keyboard users; the button
+ * keeps its own accessible name. It brings its own provider, so it works
+ * anywhere.
+ */
+function IconTooltip({
+  label,
+  side = "bottom",
+  children,
+}: {
+  label: string;
+  side?: React.ComponentProps<typeof TooltipPrimitive.Content>["side"];
+  /** One focusable element, usually an icon `Button` with `aria-label`. */
+  children: React.ReactElement;
+}) {
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side={side} sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+export {
+  IconTooltip,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+};

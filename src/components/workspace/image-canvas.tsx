@@ -105,9 +105,12 @@ export function ImageCanvas({
       ref={ref}
       role="region"
       aria-label={label}
+      // Focusable, with a visible ring (#77), so keyboard users can reach
+      // the photo and the canvas's keyboard shortcuts.
+      tabIndex={0}
       data-slot="image-canvas"
       className={cn(
-        "bg-muted relative size-full min-h-0 cursor-grab touch-none overflow-hidden select-none active:cursor-grabbing",
+        "bg-muted focus-visible:ring-ring relative size-full min-h-0 cursor-grab touch-none overflow-hidden outline-none select-none focus-visible:ring-3 active:cursor-grabbing",
         className,
       )}
       onPointerDown={(event) => {
