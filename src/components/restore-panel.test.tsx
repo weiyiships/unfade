@@ -91,9 +91,7 @@ describe("RestorePanel", () => {
     const { calls } = server({ post: [ok(view("r1", "processing"), 201)] });
     const { user } = setup();
 
-    await user.click(
-      screen.getByRole("checkbox", { name: "Face enhancement" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Face enhancement" }));
     await user.click(restoreButton());
 
     expect(calls[0]).toEqual({
@@ -151,7 +149,7 @@ describe("RestorePanel", () => {
     // Nothing to apply until an option changes.
     expect(primaryButton()).toHaveAccessibleName("Apply changes");
     expect(primaryButton()).toBeDisabled();
-    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    await user.click(screen.getByRole("switch", { name: "Colorization" }));
     expect(primaryButton()).toHaveAccessibleName("Apply changes");
     expect(primaryButton()).toBeEnabled();
   });
@@ -169,9 +167,7 @@ describe("RestorePanel", () => {
     const { calls } = server({});
     const { user } = setup();
 
-    await user.click(
-      screen.getByRole("checkbox", { name: "General restoration" }),
-    );
+    await user.click(screen.getByRole("switch", { name: "Restoration" }));
     expect(screen.queryByText(NO_OPTIONS_MESSAGE)).not.toBeInTheDocument();
     expect(primaryButton()).toBeEnabled();
 
@@ -181,7 +177,7 @@ describe("RestorePanel", () => {
     expect(calls).toHaveLength(0);
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
-    await user.click(screen.getByRole("radio", { name: "2x" }));
+    await user.click(screen.getByRole("radio", { name: "2×" }));
     expect(screen.queryByText(NO_OPTIONS_MESSAGE)).not.toBeInTheDocument();
   });
 
@@ -198,7 +194,7 @@ describe("RestorePanel", () => {
     });
     const { user } = setup();
 
-    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    await user.click(screen.getByRole("switch", { name: "Colorization" }));
     await user.click(restoreButton());
     await tick();
 
@@ -380,7 +376,7 @@ describe("RestorePanel comparison (#13)", () => {
       get: [ok(view("r2", "processing")), ok(view("r2", "succeeded"))],
     });
 
-    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    await user.click(screen.getByRole("switch", { name: "Colorization" }));
     await user.click(restoreButton());
 
     const posts = calls.filter((call) => call.method === "POST");
@@ -418,7 +414,7 @@ describe("RestorePanel comparison (#13)", () => {
       get: [ok(view("r2", "failed", { error: "The restoration failed." }))],
     });
 
-    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    await user.click(screen.getByRole("switch", { name: "Colorization" }));
     await user.click(restoreButton());
     await tick();
 
@@ -440,10 +436,10 @@ describe("RestorePanel comparison (#13)", () => {
       screen.queryByText("Preview doesn't reflect the selected adjustments");
 
     expect(stale()).not.toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    await user.click(screen.getByRole("switch", { name: "Colorization" }));
     expect(stale()).toBeInTheDocument();
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
-    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    await user.click(screen.getByRole("switch", { name: "Colorization" }));
     expect(stale()).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/ready/i);
   });
@@ -486,7 +482,7 @@ describe("RestorePanel comparison (#13)", () => {
         get: [ok(view("r2", "processing")), ok(view("r2", "succeeded"))],
       });
 
-      await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+      await user.click(screen.getByRole("switch", { name: "Colorization" }));
       await user.click(restoreButton());
       await tick();
       expect(pngLink()).toHaveAttribute(
@@ -511,7 +507,7 @@ describe("RestorePanel comparison (#13)", () => {
         get: [ok(view("r2", "failed", { error: "The restoration failed." }))],
       });
 
-      await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+      await user.click(screen.getByRole("switch", { name: "Colorization" }));
       await user.click(restoreButton());
       await tick();
 
