@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { CompareModeToggle } from "./compare-mode-toggle";
 import { ImageCanvas } from "./image-canvas";
+import { KeyboardShortcutsButton } from "./keyboard-shortcuts-button";
 import { useImageViewport } from "./use-image-viewport";
 import { ZoomControls } from "./zoom-controls";
 
@@ -46,6 +47,21 @@ describe("icon-only workspace buttons (#77)", () => {
       "data-state",
       "off",
     );
+  });
+  it("give the keyboard shortcuts button a tooltip, and it still opens its list", async () => {
+    const user = userEvent.setup();
+    render(<KeyboardShortcutsButton />);
+    const button = screen.getByRole("button", { name: "Keyboard shortcuts" });
+
+    await user.hover(button);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Keyboard shortcuts",
+    );
+
+    await user.click(button);
+    expect(
+      await screen.findByRole("dialog", { name: "Keyboard shortcuts" }),
+    ).toBeInTheDocument();
   });
 });
 
