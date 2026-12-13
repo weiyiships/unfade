@@ -1,28 +1,33 @@
 "use client";
 
-import { ChevronsLeftRightIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
+import { ChevronsLeftRightIcon } from "lucide-react";
 import {
+  type PointerEvent,
   type SyntheticEvent,
-  type UIEvent,
   useCallback,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
-import { Button } from "@/components/ui/button";
-import { Toggle } from "@/components/ui/toggle";
+import { Badge } from "@/components/ui/badge";
+import {
+  type CompareMode,
+  CompareModeToggle,
+} from "@/components/workspace/compare-mode-toggle";
+import { CanvasImage, ImageCanvas } from "@/components/workspace/image-canvas";
+import {
+  type ImageViewport,
+  useImageViewport,
+} from "@/components/workspace/use-image-viewport";
+import { ZoomControls } from "@/components/workspace/zoom-controls";
 import { cn } from "@/lib/utils";
 
-export const ZOOM_LEVELS = [1, 2, 4] as const;
-export type CompareMode = "slider" | "side-by-side";
+export type { CompareMode };
 
-/** How far a finger moves before it counts as a drag rather than a tap. */
-const SLIDE_START_PX = 8;
-
-/** "Before" and "After" labels under the photos. */
-const CAPTION = "text-muted-foreground text-xs font-medium";
-
+/** "Before" and "After" badges over the photos. */
+const BADGE =
+  "bg-background/85 text-foreground border-border pointer-events-none absolute top-2 shadow-sm backdrop-blur-sm";
 /** Pixel size of a loaded photo, as the browser decoded it. */
 export type ImageSize = { width: number; height: number };
 type Side = "original" | "restored";
@@ -68,66 +73,81 @@ function SizeText({
   );
 }
 
-/** A photo frame: scrolls (and takes keyboard focus) only when zoomed in. */
-function frameProps(zoomed: boolean, label: string) {
-  return {
-    role: "region",
-    "aria-label": label,
-    tabIndex: zoomed ? 0 : undefined,
-    className: cn(
-      "bg-muted relative w-full rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-      zoomed ? "max-h-[70vh] overflow-auto" : "overflow-hidden",
-    ),
-  } as const;
-}
+const clampPercent = (value: number) =>
+  Math.min(100, Math.max(0, Math.round(value)));
 
 /**
  * Before and after comparison of an original and a restored photo (#13,
- * FR-4).
+ * FR-4), on the image canvas (#68).
  *
- * - Slider view: the restored photo sits on top of the original, clipped at
- *   the divider, so the original shows to its left and the restored photo to
- *   its right. The divider is moved on the photo itself (#59): a click places
- *   it and it follows the mouse while the button is held; a finger drags it
- *   sideways or places it with a tap. Hovering alone moves nothing. Vertical
- *   swipes still scroll the page (touch-action: pan-y). A zoomed photo pans with a
- *   trackpad, scroll wheel, scrollbars, or the arrow keys, since a sideways
- *   drag moves the divider. For the keyboard and screen readers the divider is
- *   also an invisible native range input (arrows, Home, End, Page Up/Down),
- *   whose focus ring shows on the handle.
- * - Side-by-side view: "Before" and "After" columns that scroll together.
- * - Zoom (1×, 2×, 4×) enlarges both photos; pan by scrolling. Switching views
- *   keeps the zoom and the divider position.
+ * - All views draw both photos with one shared viewport (zoom and pan) in
+ *   the reference image's coordinates, so a 2× or 4× result lines up with
+ *   the original. Switching views keeps the zoom and pan.
+ * - Slider: the restored photo covers the original to the right of a
+ *   full-height divider. Only the divider (a 44px wide strip) moves it;
+ *   dragging anywhere else pans. For the keyboard and screen readers the
+ *   divider is also an invisible native range input, whose focus ring shows
+ *   on the handle.
+ * - Side by side: two panes with the same transform. Original only and
+ *   Restored only show one photo.
+ * - Without `restoredSrc` it shows the original alone on the same canvas.
+ *
+ * It fills the height it is given. Pass `viewport` (from `useImageViewport`)
+ * and `mode`/`onModeChange` to drive it from a toolbar, and `controls={false}`
+ * to hide its own controls.
  */
 export function CompareImages({
   originalSrc,
   restoredSrc,
+  viewport: external,
+  mode: controlledMode,
+  onModeChange,
+  controls = true,
+  className,
 }: {
   originalSrc: string;
-  restoredSrc: string;
+  restoredSrc?: string | null;
+  viewport?: ImageViewport;
+  mode?: CompareMode;
+  onModeChange?: (mode: CompareMode) => void;
+  /** Show the view toggle and zoom controls above the canvas. */
+  controls?: boolean;
+  className?: string;
 }) {
-  const [mode, setMode] = useState<CompareMode>("slider");
+  const own = useImageViewport();
+  const viewport = external ?? own;
+  const { dispatch } = viewport;
+  const [ownMode, setOwnMode] = useState<CompareMode>("slider");
+  const hasRestored = Boolean(restoredSrc);
+  const mode = hasRestored ? (controlledMode ?? ownMode) : "original";
   const [position, setPosition] = useState(50);
-  const [zoomIndex, setZoomIndex] = useState(0);
-  const zoom = ZOOM_LEVELS[zoomIndex];
-  const zoomed = zoom > 1;
   const beforeId = useId();
   const afterId = useId();
-  const columns = useRef<Array<HTMLDivElement | null>>([null, null]);
-  const sliderFrame = useRef<HTMLDivElement | null>(null);
-  // Read inside the zoom effect without re-running it on every slider move,
-  // which would make the photo jump while dragging.
-  const positionRef = useRef(position);
-  positionRef.current = position;
-  const [sizes, setSizes] = useState<Partial<Record<Side, ImageSize>>>({});
 
-  const recordSize = useCallback((side: Side, img: HTMLImageElement) => {
+  function changeMode(next: CompareMode) {
+    setOwnMode(next);
+    onModeChange?.(next);
+  }
+
+  // Natural sizes by src, so a new photo or result is measured afresh.
+  const [sizesBySrc, setSizesBySrc] = useState<Record<string, ImageSize>>({});
+  const sizes: Partial<Record<Side, ImageSize>> = {
+    original: sizesBySrc[originalSrc],
+    restored: restoredSrc ? sizesBySrc[restoredSrc] : undefined,
+  };
+  // The canvas works in the largest photo's pixels: the result when there
+  // is one, so 100% shows the restored photo pixel for pixel.
+  const reference = sizes.restored ?? sizes.original;
+  const referenceWidth = reference?.width ?? 0;
+  const referenceHeight = reference?.height ?? 0;
+
+  const recordSize = useCallback((src: string, img: HTMLImageElement) => {
     const { naturalWidth: width, naturalHeight: height } = img;
     if (!width || !height) return;
-    setSizes((prev) =>
-      prev[side]?.width === width && prev[side]?.height === height
+    setSizesBySrc((prev) =>
+      prev[src]?.width === width && prev[src]?.height === height
         ? prev
-        : { ...prev, [side]: { width, height } },
+        : { ...prev, [src]: { width, height } },
     );
   }, []);
 
@@ -135,277 +155,249 @@ export function CompareImages({
    * Props that report an img's natural size: on load, and at mount for a
    * cached photo that finished loading before React attached its handler.
    */
-  function sizeProps(side: Side) {
+  function sizeProps(src: string) {
     return {
       onLoad: (event: SyntheticEvent<HTMLImageElement>) =>
-        recordSize(side, event.currentTarget),
+        recordSize(src, event.currentTarget),
       ref: (node: HTMLImageElement | null) => {
-        if (node?.complete) recordSize(side, node);
+        if (node?.complete) recordSize(src, node);
       },
     };
   }
 
-  const sliderLayer = useRef<HTMLDivElement | null>(null);
-  /** The mouse button or finger pressed on the photo, if any, and where it started. */
-  const press = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    sliding: boolean;
-  } | null>(null);
-  const frame = frameProps(zoomed, "Before and after");
-
-  /** Moves the divider to a pointer's x, measured across the whole (zoomed) photo. */
-  function dragTo(clientX: number) {
-    const layer = sliderLayer.current;
-    if (!layer) return;
-    const { left, width } = layer.getBoundingClientRect();
-    if (width <= 0) return;
-    const percent = Math.round(((clientX - left) / width) * 100);
-    setPosition(Math.min(100, Math.max(0, percent)));
-  }
-
-  // When zoom changes in slider view, scroll so the divider is centered;
-  // otherwise a zoomed frame starts at the left edge with the divider (and the
-  // restored side) out of view.
+  // A new upload or a new result fits to view; other re-renders keep the
+  // user's zoom and pan.
+  const photosKey = `${originalSrc}\n${restoredSrc ?? ""}`;
+  const shownKey = useRef<string | null>(null);
   useEffect(() => {
-    const frame = sliderFrame.current;
-    if (mode !== "slider" || !frame) return;
-    const dividerX = (frame.scrollWidth * positionRef.current) / 100;
-    frame.scrollLeft = Math.max(0, dividerX - frame.clientWidth / 2);
-  }, [zoom, mode]);
+    if (shownKey.current !== null && shownKey.current !== photosKey) {
+      dispatch({ type: "reset" });
+    }
+    shownKey.current = photosKey;
+    if (referenceWidth > 0 && referenceHeight > 0) {
+      dispatch({
+        type: "setContent",
+        size: { width: referenceWidth, height: referenceHeight },
+      });
+    }
+  }, [dispatch, photosKey, referenceWidth, referenceHeight]);
 
-  // Keep the two side-by-side frames showing the same part of the photo.
-  function syncScroll(from: number) {
-    return (event: UIEvent<HTMLDivElement>) => {
-      const source = event.currentTarget;
-      const other = columns.current[1 - from];
-      if (!other) return;
-      if (other.scrollLeft !== source.scrollLeft) {
-        other.scrollLeft = source.scrollLeft;
-      }
-      if (other.scrollTop !== source.scrollTop) {
-        other.scrollTop = source.scrollTop;
-      }
-    };
+  /** The divider drag in progress: its pointer, and where on the line it was grabbed. */
+  const dividerDrag = useRef<{ id: number; offset: number } | null>(null);
+
+  function dividerPercent(handle: HTMLElement, clientX: number): number | null {
+    const canvas = handle.parentElement;
+    if (!canvas) return null;
+    const { left, width } = canvas.getBoundingClientRect();
+    if (width <= 0) return null;
+    return ((clientX - left) / width) * 100;
   }
 
-  const layerStyle = { width: `${zoom * 100}%` };
+  // The divider never pans: its events stop here, before the canvas.
+  const dividerHandlers = {
+    onPointerDown(event: PointerEvent<HTMLDivElement>) {
+      event.stopPropagation();
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      const at = dividerPercent(event.currentTarget, event.clientX);
+      if (at === null) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      dividerDrag.current = { id: event.pointerId, offset: at - position };
+    },
+    onPointerMove(event: PointerEvent<HTMLDivElement>) {
+      event.stopPropagation();
+      const drag = dividerDrag.current;
+      if (!drag || drag.id !== event.pointerId) return;
+      const at = dividerPercent(event.currentTarget, event.clientX);
+      if (at !== null) setPosition(clampPercent(at - drag.offset));
+    },
+    onPointerUp(event: PointerEvent<HTMLDivElement>) {
+      event.stopPropagation();
+      if (dividerDrag.current?.id === event.pointerId) {
+        dividerDrag.current = null;
+      }
+    },
+    onPointerCancel(event: PointerEvent<HTMLDivElement>) {
+      event.stopPropagation();
+      dividerDrag.current = null;
+    },
+  };
+
+  const left = `${position}%`;
+  const canvasClass = "absolute inset-0 rounded-lg";
+
+  /** One photo on its own canvas, with its badge as the figure's caption. */
+  function pane(side: Side, src: string, caption: string, id: string) {
+    return (
+      <figure key={side} aria-labelledby={id} className="relative m-0 min-w-0">
+        <ImageCanvas
+          viewport={viewport}
+          label={`${caption} photo`}
+          className={canvasClass}
+        >
+          <CanvasImage
+            viewport={viewport}
+            src={src}
+            alt={side === "original" ? "Original photo" : "Restored photo"}
+            {...sizeProps(src)}
+          />
+        </ImageCanvas>
+        <figcaption>
+          <Badge
+            id={id}
+            variant="outline"
+            className={cn(BADGE, side === "original" ? "left-2" : "right-2")}
+          >
+            {caption}
+          </Badge>
+        </figcaption>
+      </figure>
+    );
+  }
+
+  let stage;
+  if (!restoredSrc) {
+    stage = (
+      <ImageCanvas viewport={viewport} label="Photo" className={canvasClass}>
+        <CanvasImage
+          viewport={viewport}
+          src={originalSrc}
+          alt="Original photo"
+          {...sizeProps(originalSrc)}
+        />
+      </ImageCanvas>
+    );
+  } else if (mode === "slider") {
+    stage = (
+      <ImageCanvas
+        viewport={viewport}
+        label="Before and after"
+        className={canvasClass}
+      >
+        <CanvasImage
+          viewport={viewport}
+          src={originalSrc}
+          alt="Original photo"
+          {...sizeProps(originalSrc)}
+        />
+        <div
+          data-testid="restored-layer"
+          className="absolute inset-0"
+          style={{ clipPath: `inset(0 0 0 ${position}%)` }}
+        >
+          <CanvasImage
+            viewport={viewport}
+            src={restoredSrc}
+            alt="Restored photo"
+            {...sizeProps(restoredSrc)}
+          />
+        </div>
+        {/* The badges are visual only: the range input names both sides.
+            Each is clipped to its side and hidden once that side is covered. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
+        >
+          {position > 0 && (
+            <Badge
+              data-testid="before-badge"
+              variant="outline"
+              className={cn(BADGE, "left-2")}
+            >
+              Before
+            </Badge>
+          )}
+        </div>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ clipPath: `inset(0 0 0 ${position}%)` }}
+        >
+          {position < 100 && (
+            <Badge
+              data-testid="after-badge"
+              variant="outline"
+              className={cn(BADGE, "right-2")}
+            >
+              After
+            </Badge>
+          )}
+        </div>
+        {/* The keyboard and screen reader control: invisible, on the
+            divider, so its focus ring shows on the handle (peer). */}
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={position}
+          aria-label="Compare before and after"
+          aria-valuetext={`${position}% original, ${100 - position}% restored`}
+          onChange={(event) => setPosition(Number(event.target.value))}
+          className="peer pointer-events-none absolute top-1/2 size-px opacity-0"
+          style={{ left }}
+        />
+        {/* The whole line is the drag target: a 44px wide strip. */}
+        <div
+          data-testid="compare-divider"
+          aria-hidden="true"
+          className="absolute inset-y-0 flex w-11 -translate-x-1/2 cursor-ew-resize touch-none justify-center"
+          style={{ left }}
+          {...dividerHandlers}
+        >
+          <div className="bg-background ring-foreground/20 h-full w-0.5 ring-1" />
+        </div>
+        {/* Centered on the visible canvas, not on the photo. */}
+        <span
+          aria-hidden="true"
+          className="bg-background text-foreground peer-focus-visible:ring-ring/50 pointer-events-none absolute top-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border shadow-sm peer-focus-visible:ring-3"
+          style={{ left }}
+        >
+          <ChevronsLeftRightIcon className="size-4" />
+        </span>
+      </ImageCanvas>
+    );
+  } else if (mode === "side-by-side") {
+    stage = (
+      <div className="absolute inset-0 grid grid-cols-2 gap-2">
+        {pane("original", originalSrc, "Before", beforeId)}
+        {pane("restored", restoredSrc, "After", afterId)}
+      </div>
+    );
+  } else {
+    stage = (
+      <div className="absolute inset-0 grid">
+        {mode === "original"
+          ? pane("original", originalSrc, "Before", beforeId)
+          : pane("restored", restoredSrc, "After", afterId)}
+      </div>
+    );
+  }
 
   return (
-    <div className="flex w-full flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Comparison view" className="flex gap-1">
-          {(
-            [
-              ["slider", "Slider"],
-              ["side-by-side", "Side by side"],
-            ] as const
-          ).map(([value, label]) => (
-            <Toggle
-              key={value}
-              variant="outline"
-              pressed={mode === value}
-              // Works like a radio: pressing the active view keeps it on.
-              onPressedChange={() => setMode(value)}
-            >
-              {label}
-            </Toggle>
-          ))}
-        </div>
-
-        <div role="group" aria-label="Zoom" className="flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Zoom out"
-            disabled={zoomIndex === 0}
-            onClick={() => setZoomIndex((i) => Math.max(0, i - 1))}
-          >
-            <ZoomOutIcon aria-hidden="true" />
-          </Button>
-          <span
-            data-testid="zoom-level"
-            aria-live="polite"
-            className="text-muted-foreground min-w-8 text-center text-sm tabular-nums"
-          >
-            {zoom}×
-          </span>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Zoom in"
-            disabled={zoomIndex === ZOOM_LEVELS.length - 1}
-            onClick={() =>
-              setZoomIndex((i) => Math.min(ZOOM_LEVELS.length - 1, i + 1))
-            }
-          >
-            <ZoomInIcon aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
-
-      {mode === "slider" ? (
-        <>
-          <div
-            {...frame}
-            ref={sliderFrame}
-            className={cn(frame.className, "cursor-ew-resize touch-pan-y")}
-            onPointerMove={(event) => {
-              // Only while pressed: a held mouse button drags at once; a
-              // finger once its drag is clearly sideways. Up and down is a
-              // page scroll (touch-pan-y), and the browser sends a few small
-              // moves before it takes over.
-              const t = press.current;
-              if (!t || t.id !== event.pointerId) return;
-              const dx = Math.abs(event.clientX - t.x);
-              const dy = Math.abs(event.clientY - t.y);
-              if (!t.sliding && dx > SLIDE_START_PX && dx > dy) {
-                t.sliding = true;
-              }
-              if (t.sliding) dragTo(event.clientX);
-            }}
-            onPointerDown={(event) => {
-              // A mouse press places the divider right away; a finger waits,
-              // since it may be starting a scroll.
-              const mouse = event.pointerType !== "touch";
-              if (mouse && event.button !== 0) return;
-              event.currentTarget.setPointerCapture(event.pointerId);
-              press.current = {
-                id: event.pointerId,
-                x: event.clientX,
-                y: event.clientY,
-                sliding: mouse,
-              };
-              if (mouse) dragTo(event.clientX);
-            }}
-            onPointerUp={(event) => {
-              const t = press.current;
-              if (!t || t.id !== event.pointerId) return;
-              press.current = null;
-              const tap =
-                Math.abs(event.clientX - t.x) <= SLIDE_START_PX &&
-                Math.abs(event.clientY - t.y) <= SLIDE_START_PX;
-              // A tap places the divider; a swipe up or down leaves it.
-              if (t.sliding || tap) dragTo(event.clientX);
-            }}
-            onPointerCancel={() => {
-              press.current = null;
-            }}
-          >
-            <div
-              data-testid="zoom-layer"
-              ref={sliderLayer}
-              className="relative"
-              style={layerStyle}
-            >
-              {/* Plain img: next/image would fetch it without the owner's cookie. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={originalSrc}
-                alt="Original photo"
-                {...sizeProps("original")}
-                draggable={false}
-                className="block h-auto w-full select-none"
-              />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={restoredSrc}
-                alt="Restored photo"
-                {...sizeProps("restored")}
-                draggable={false}
-                className="absolute inset-0 h-full w-full select-none"
-                style={{ clipPath: `inset(0 0 0 ${position}%)` }}
-              />
-              {/* The keyboard and screen reader control: invisible, on the
-                  divider, so its focus ring shows on the handle (peer). The
-                  frame handles the pointer, so this ignores it. */}
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={position}
-                aria-label="Compare before and after"
-                aria-valuetext={`${position}% original, ${100 - position}% restored`}
-                onChange={(event) => setPosition(Number(event.target.value))}
-                className="peer pointer-events-none absolute top-1/2 size-px opacity-0"
-                style={{ left: `${position}%` }}
-              />
-              <div
-                data-testid="compare-divider"
-                aria-hidden="true"
-                className="bg-background ring-foreground/20 pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 ring-1"
-                style={{ left: `${position}%` }}
-              />
-              <span
-                aria-hidden="true"
-                className="bg-background text-foreground peer-focus-visible:ring-ring/50 pointer-events-none absolute top-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md border shadow-sm peer-focus-visible:ring-3"
-                style={{ left: `${position}%` }}
-              >
-                <ChevronsLeftRightIcon className="size-4" />
-              </span>
-            </div>
-          </div>
-          {/* The words are visual only: the range input names both sides
-              for screen readers. The sizes are read aloud. */}
-          <div className="flex justify-between gap-2">
-            <div className="flex flex-col items-start">
-              <span aria-hidden="true" className={CAPTION}>
-                Before
-              </span>
-              <SizeText side="original" sizes={sizes} />
-            </div>
-            <div className="flex flex-col items-end text-right">
-              <span aria-hidden="true" className={CAPTION}>
-                After
-              </span>
-              <SizeText side="restored" sizes={sizes} />
-            </div>
-          </div>
-        </>
-      ) : (
-        <div className="grid grid-cols-2 gap-2">
-          {(
-            [
-              [beforeId, "Before", originalSrc, "Original photo", "original"],
-              [afterId, "After", restoredSrc, "Restored photo", "restored"],
-            ] as const
-          ).map(([id, caption, src, alt, side], index) => (
-            <figure
-              key={caption}
-              aria-labelledby={id}
-              className="flex min-w-0 flex-col gap-1"
-            >
-              <div
-                {...frameProps(zoomed, `${caption} photo`)}
-                ref={(node) => {
-                  columns.current[index] = node;
-                }}
-                onScroll={syncScroll(index)}
-              >
-                <div data-testid="zoom-layer" style={layerStyle}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={src}
-                    alt={alt}
-                    {...sizeProps(side)}
-                    draggable={false}
-                    className="block h-auto w-full select-none"
-                  />
-                </div>
-              </div>
-              <figcaption className="flex flex-col items-center text-center">
-                {/* Only the caption names the figure; the size is extra detail. */}
-                <span id={id} className={CAPTION}>
-                  {caption}
-                </span>
-                <SizeText side={side} sizes={sizes} />
-              </figcaption>
-            </figure>
-          ))}
+    <div
+      ref={viewport.fullscreenRef}
+      data-testid="compare-stage"
+      className={cn(
+        "[&:fullscreen]:bg-background flex h-full min-h-0 w-full flex-col gap-2 [&:fullscreen]:p-2",
+        viewport.isFallbackFullscreen &&
+          "bg-background fixed inset-0 z-50 h-dvh p-2",
+        className,
+      )}
+    >
+      {controls && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {hasRestored && (
+            <CompareModeToggle mode={mode} onModeChange={changeMode} />
+          )}
+          <ZoomControls viewport={viewport} className="ml-auto" />
         </div>
       )}
+      <div className="relative min-h-64 flex-1">{stage}</div>
+      <div className="flex justify-between gap-2">
+        <SizeText side="original" sizes={sizes} />
+        <SizeText side="restored" sizes={sizes} />
+      </div>
     </div>
   );
 }
