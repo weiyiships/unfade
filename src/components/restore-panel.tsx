@@ -20,6 +20,7 @@ import {
 } from "./workspace/adjustments-sidebar";
 import { useImageViewport } from "./workspace/use-image-viewport";
 import { useNaturalSize } from "./workspace/use-natural-size";
+import { useWorkspaceShortcuts } from "./workspace/use-workspace-shortcuts";
 import { WorkspaceShell } from "./workspace/workspace-shell";
 import { WorkspaceStatusBadge } from "./workspace/workspace-status-badge";
 import { WorkspaceToolbar } from "./workspace/workspace-toolbar";
@@ -69,6 +70,7 @@ export function RestorePanel({
     initialRestorationId,
   });
   const viewport = useImageViewport();
+  useWorkspaceShortcuts({ viewport, history });
   const [mode, setMode] = useState<CompareMode>("slider");
   const { result, primaryAction } = workspace;
   const busy = workspace.status === "processing";

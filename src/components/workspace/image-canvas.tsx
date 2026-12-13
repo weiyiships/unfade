@@ -141,6 +141,15 @@ export function ImageCanvas({
       onPointerCancel={release}
     >
       {children}
+      {viewport.panOverride && (
+        // Space held (#76): a grab surface over everything, divider
+        // included; its pointer events bubble up to the pan above.
+        <div
+          aria-hidden="true"
+          data-testid="pan-override"
+          className="absolute inset-0 z-10 cursor-grab active:cursor-grabbing"
+        />
+      )}
     </div>
   );
 }

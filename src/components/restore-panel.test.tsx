@@ -694,6 +694,35 @@ describe("RestorePanel workspace layout (#71)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("undoes and redoes the shown result with the keyboard (#76)", async () => {
+    server({
+      history: ["r0", "r1"].map((id, i) => ({
+        id,
+        options: { restore: true, faces: false, colorize: false },
+        createdAt: `2026-12-0${i + 1}T10:00:00.000Z`,
+        resultImageUrl: `/api/restorations/${id}/image`,
+      })),
+    });
+    const { user } = setup();
+    const history = await within(panel()).findByRole("region", {
+      name: "History",
+    });
+    await user.click(
+      await within(history).findByRole("button", { name: /^Result 2:/ }),
+    );
+    const shown = () => screen.getByRole("img", { name: "Restored photo" });
+    expect(shown()).toHaveAttribute("src", "/api/restorations/r1/image");
+
+    await user.keyboard("{Control>}z{/Control}");
+    expect(shown()).toHaveAttribute("src", "/api/restorations/r0/image");
+
+    await user.keyboard("{Control>}{Shift>}Z{/Shift}{/Control}");
+    expect(shown()).toHaveAttribute("src", "/api/restorations/r1/image");
+    expect(
+      within(toolbar()).getByRole("button", { name: "Keyboard shortcuts" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the processing steps by the primary action, without a second live region (#73)", async () => {
     server({
       post: [
