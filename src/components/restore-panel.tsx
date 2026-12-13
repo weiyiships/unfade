@@ -53,6 +53,7 @@ export function RestorePanel({
           <div className={cn("relative", busy && !shownResult && "min-h-48")}>
             {shownResult ? (
               <CompareImages
+                className="h-[min(70svh,40rem)]"
                 originalSrc={originalImageUrl}
                 restoredSrc={shownResult.imageUrl}
               />
