@@ -14,7 +14,7 @@ import {
 // (FAKE_PROVIDER_FAIL_EVERY_FIRST=1, playwright.config.ts), so the first
 // attempt really fails on the server and the retry really succeeds.
 
-test("a failed restoration shows an error, and Try again reuses the photo", async ({
+test("a failed restoration shows an error, and Retry reuses the photo", async ({
   page,
 }) => {
   const photoId = await uploadPhoto(page);
@@ -29,7 +29,9 @@ test("a failed restoration shows an error, and Try again reuses the photo", asyn
     }
   });
 
-  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Restore photo", exact: true })
+    .click();
 
   const alert = appAlert(page);
   await expect(alert).toContainText(
@@ -38,7 +40,7 @@ test("a failed restoration shows an error, and Try again reuses the photo", asyn
   );
   await expectNoAxeViolations(page);
 
-  await alert.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await waitForRestored(page);
   await expect(appAlert(page)).toHaveCount(0);
 

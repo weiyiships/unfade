@@ -31,6 +31,7 @@ describe("selectProvider", () => {
         imageUrl: "blob://original",
         steps: [{ kind: "restore" }],
         attempt: 1,
+        inputSize: { width: 640, height: 480 },
       });
       expect(id.endsWith(`.${outcome}`)).toBe(true);
     },

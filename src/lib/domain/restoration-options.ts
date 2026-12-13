@@ -1,4 +1,5 @@
 import type { RestorationOptions } from "@/lib/validation/restoration-options";
+import { upscaleLabel } from "./image-dimensions";
 
 export type { RestorationOptions };
 
@@ -58,7 +59,7 @@ export function orderOptions(
 export function describeOptions(options: RestorationOptions): string[] {
   return orderOptions(options).map((step) =>
     step.kind === "upscale"
-      ? `${OPTION_LABELS.upscale} ${step.factor}×`
+      ? upscaleLabel(step.factor)
       : OPTION_LABELS[step.kind],
   );
 }

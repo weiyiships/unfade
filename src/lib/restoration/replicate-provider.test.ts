@@ -25,6 +25,7 @@ const job: RestorationJob = {
   imageUrl: IMAGE,
   steps: [{ kind: "restore" }],
   attempt: 1,
+  inputSize: { width: 640, height: 480 },
 };
 
 type Call = { url: string; init: RequestInit | undefined };
@@ -372,6 +373,44 @@ describe("ReplicateProvider chained steps", () => {
         factor: 4,
       }),
     );
+  });
+
+  it.each([2, 4] as const)(
+    "sends Real-ESRGAN scale %i for a chained upscale step (#70)",
+    async (factor) => {
+      const { replicate, calls } = provider(
+        json(succeeded),
+        json(nextStarting, 201),
+      );
+      await replicate.getStatus(`replicate:${PREDICTION_ID}:upscale-${factor}`);
+      const body = JSON.parse(String(calls[1].init?.body));
+      expect(body.version).toBe(REPLICATE_MODELS.upscale.version);
+      expect(body.version).toMatch(/^nightmareai\/real-esrgan:/);
+      expect(body.input).toMatchObject({
+        image: succeeded.output,
+        scale: factor,
+      });
+    },
+  );
+
+  it.each([2, 4] as const)(
+    "sends scale %i when upscaling is the only step (#70)",
+    async (factor) => {
+      const { replicate, calls } = provider(json(starting, 201));
+      await replicate.start({
+        ...job,
+        steps: [{ kind: "upscale", factor }],
+      });
+      expect(JSON.parse(String(calls[0].init?.body)).input).toMatchObject({
+        scale: factor,
+      });
+    },
+  );
+
+  it("never sends the input size to Replicate", async () => {
+    const { replicate, calls } = provider(json(starting, 201));
+    await replicate.start(job);
+    expect(String(calls[0].init?.body)).not.toContain("inputSize");
   });
 
   it("reports succeeded only after the last step", async () => {

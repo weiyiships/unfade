@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RestorationView } from "@/lib/restoration-jobs/restoration-view";
+import { NO_OPTIONS_MESSAGE } from "@/lib/validation/restoration-options";
 import { expectNoAxeViolations } from "@/test/axe";
 import { RestorePanel } from "./restore-panel";
 import { POLL_INTERVAL_MS } from "./use-restoration-job";
@@ -67,7 +68,12 @@ function setup() {
   return { user, ...utils };
 }
 
-const restoreButton = () => screen.getByRole("button", { name: /^restore/i });
+/** The one primary button; its label follows the workspace state (#69). */
+const primaryButton = () =>
+  screen.getByRole("button", {
+    name: /^(restore photo|apply changes|processing…|retry)$/i,
+  });
+const restoreButton = primaryButton;
 
 async function tick(ms = POLL_INTERVAL_MS) {
   await act(async () => {
@@ -128,18 +134,55 @@ describe("RestorePanel", () => {
     expect(calls).toHaveLength(count);
   });
 
-  it("disables Restore while a job runs and enables it again after", async () => {
+  it("labels the primary button by state and disables it while a job runs (#69)", async () => {
     server({
       post: [ok(view("r1", "processing"), 201)],
       get: [ok(view("r1", "succeeded"))],
     });
     const { user } = setup();
 
-    await user.click(restoreButton());
-    expect(restoreButton()).toBeDisabled();
+    expect(primaryButton()).toHaveAccessibleName("Restore photo");
+    await user.click(primaryButton());
+    expect(primaryButton()).toHaveAccessibleName("Processing…");
+    expect(primaryButton()).toBeDisabled();
     await tick();
     await screen.findByRole("img", { name: "Restored photo" });
-    expect(restoreButton()).toBeEnabled();
+
+    // Nothing to apply until an option changes.
+    expect(primaryButton()).toHaveAccessibleName("Apply changes");
+    expect(primaryButton()).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    expect(primaryButton()).toHaveAccessibleName("Apply changes");
+    expect(primaryButton()).toBeEnabled();
+  });
+
+  it("sends one request for a fast double click (#69)", async () => {
+    const { calls } = server({ post: [ok(view("r1", "processing"), 201)] });
+    const { user } = setup();
+
+    await user.dblClick(primaryButton());
+
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("shows no validation error until the user tries to apply an empty selection (#69)", async () => {
+    const { calls } = server({});
+    const { user } = setup();
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "General restoration" }),
+    );
+    expect(screen.queryByText(NO_OPTIONS_MESSAGE)).not.toBeInTheDocument();
+    expect(primaryButton()).toBeEnabled();
+
+    await user.click(primaryButton());
+
+    expect(screen.getByRole("alert")).toHaveTextContent(NO_OPTIONS_MESSAGE);
+    expect(calls).toHaveLength(0);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole("radio", { name: "2x" }));
+    expect(screen.queryByText(NO_OPTIONS_MESSAGE)).not.toBeInTheDocument();
   });
 
   it("shows the job's error and retries the same photo with the same options", async () => {
@@ -162,7 +205,8 @@ describe("RestorePanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The restoration took too long.",
     );
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(primaryButton()).toHaveAccessibleName("Retry");
+    await user.click(primaryButton());
     await tick();
 
     const posts = calls.filter((call) => call.method === "POST");
@@ -192,7 +236,8 @@ describe("RestorePanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn't start the restoration.",
     );
-    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(primaryButton()).toHaveAccessibleName("Retry");
+    expect(primaryButton()).toBeEnabled();
   });
 
   it("keeps polling through a network error or a 500", async () => {
@@ -367,7 +412,7 @@ describe("RestorePanel comparison (#13)", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/ready/i);
   });
 
-  it("keeps the previous comparison when a rerun fails, with the error and Try again", async () => {
+  it("keeps the previous comparison when a rerun fails, with the error and Retry", async () => {
     const { user } = await restoredOnce({
       post: [ok(view("r2", "processing"), 201)],
       get: [ok(view("r2", "failed", { error: "The restoration failed." }))],
@@ -380,12 +425,27 @@ describe("RestorePanel comparison (#13)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The restoration failed.",
     );
-    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(primaryButton()).toHaveAccessibleName("Retry");
+    expect(primaryButton()).toBeEnabled();
     expect(slider()).toBeInTheDocument();
     expect(restoredImage()).toHaveAttribute(
       "src",
       "/api/restorations/r1/image",
     );
+  });
+
+  it("flags a result that doesn't reflect the selected options (#69)", async () => {
+    const { user } = await restoredOnce();
+    const stale = () =>
+      screen.queryByText("Preview doesn't reflect the selected adjustments");
+
+    expect(stale()).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    expect(stale()).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    await user.click(screen.getByRole("checkbox", { name: "Colorization" }));
+    expect(stale()).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/ready/i);
   });
 
   it("has no axe violations with the comparison showing", async () => {
