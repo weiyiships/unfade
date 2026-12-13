@@ -68,6 +68,15 @@ export type RestoreWorkspace = {
   stage: string;
   /** What to do next after a known failure, while `status` is "failed". */
   errorNextStep: string | null;
+  /**
+   * Show a saved result, or only the original with null, and its options as
+   * the applied ones. Starts no job and keeps the pending options (#75).
+   * Ignored while processing.
+   */
+  showResult: (
+    result: WorkspaceResult | null,
+    appliedOptions: RestorationOptions | null,
+  ) => void;
 };
 
 /** The server's per-step status for the current run, if it sent one. */
@@ -140,6 +149,12 @@ export function useRestoreWorkspace(photoId: string): RestoreWorkspace {
     [],
   );
 
+  const showResult = useCallback(
+    (result: WorkspaceResult | null, applied: RestorationOptions | null) =>
+      dispatch({ type: "show", result, applied }),
+    [],
+  );
+
   return {
     status: state.status,
     pendingOptions: state.pending,
@@ -160,5 +175,6 @@ export function useRestoreWorkspace(photoId: string): RestoreWorkspace {
       state.status === "failed" && state.error
         ? errorNextStep(state.error)
         : null,
+    showResult,
   };
 }

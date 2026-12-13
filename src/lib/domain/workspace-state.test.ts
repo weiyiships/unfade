@@ -321,3 +321,59 @@ describe("statusMessage", () => {
     expect(statusMessage(state)).toBe("");
   });
 });
+
+describe("show (history selection, #75)", () => {
+  const FACES = { restore: true, faces: true, colorize: false };
+  const show = (
+    result: WorkspaceState["result"],
+    applied: WorkspaceState["applied"],
+  ): WorkspaceEvent => ({ type: "show", result, applied });
+
+  it("shows an earlier result with its options, without touching pending", () => {
+    const state = run(
+      start,
+      succeed(R2),
+      edit({ colorize: true }),
+      show(R1, FACES),
+    );
+    expect(state).toMatchObject({
+      status: "dirty",
+      result: R1,
+      applied: FACES,
+      pending: { colorize: true },
+    });
+    expect(startableOptions(state)).not.toBeNull();
+  });
+
+  it("is completed when the pending options made the shown result", () => {
+    const state = run(edit(FACES), start, succeed(R2), show(R1, FACES));
+    expect(state.status).toBe("completed");
+  });
+
+  it("shows only the original when given no result", () => {
+    const state = run(start, succeed(R1), show(null, null));
+    expect(state).toMatchObject({
+      status: "idle",
+      result: null,
+      applied: null,
+    });
+    expect(primaryAction(state).label).toBe("Restore photo");
+  });
+
+  it("clears a shown failure", () => {
+    const state = run(
+      start,
+      succeed(R1),
+      edit({ faces: true }),
+      start,
+      fail(),
+      show(R1, FACES),
+    );
+    expect(state).toMatchObject({ status: "completed", error: null });
+  });
+
+  it("is ignored while processing", () => {
+    const before = run(start);
+    expect(workspaceReducer(before, show(R1, FACES))).toBe(before);
+  });
+});
