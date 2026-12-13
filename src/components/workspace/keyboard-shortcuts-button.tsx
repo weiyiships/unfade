@@ -9,6 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { IconTooltip } from "@/components/ui/tooltip";
 import {
   SHORTCUT_HINTS,
   formatShortcutKeys,
@@ -40,11 +41,13 @@ export function KeyboardShortcutsButton() {
   const titleId = useId();
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="icon" aria-label="Keyboard shortcuts">
-          <KeyboardIcon aria-hidden="true" />
-        </Button>
-      </PopoverTrigger>
+      <IconTooltip label="Keyboard shortcuts">
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="Keyboard shortcuts">
+            <KeyboardIcon aria-hidden="true" />
+          </Button>
+        </PopoverTrigger>
+      </IconTooltip>
       <PopoverContent align="end" aria-labelledby={titleId} className="w-64">
         <h2 id={titleId} className="font-medium">
           Keyboard shortcuts

@@ -9,3 +9,13 @@ afterEach(async () => {
   const { cleanup } = await import("@testing-library/react");
   cleanup();
 });
+
+// Radix positions tooltips and popovers with ResizeObserver, which jsdom
+// lacks; every icon button has a tooltip (#77). A no-op is enough here.
+if (typeof window !== "undefined") {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}

@@ -99,3 +99,20 @@
     @apply bg-background text-foreground font-sans;
   }
 }
+
+/*
+ * Reduced motion (#77): no slide, fade, or zoom animations and no spinning
+ * spinners. Durations go near zero rather than to `none`, so Radix still
+ * sees each enter and exit animation end and mounts and unmounts on time.
+ * Progress is always also said in text, so nothing essential is lost.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { IconTooltip } from "@/components/ui/tooltip";
 import { ZOOM_PRESETS, zoomPercent } from "@/lib/domain/viewport";
 import { cn } from "@/lib/utils";
 import type { ImageViewport } from "./use-image-viewport";
@@ -23,7 +24,7 @@ import type { ImageViewport } from "./use-image-viewport";
 /**
  * Zoom out, the zoom readout with its presets (Fit to view, 100%, 200%,
  * 400%), zoom in, and fullscreen (#68). This is canvas magnification, so it
- * says "Zoom", never "upscale".
+ * says "Zoom", never "upscale". Each icon button has a tooltip (#77).
  */
 export function ZoomControls({
   viewport,
@@ -33,21 +34,24 @@ export function ZoomControls({
   className?: string;
 }) {
   const { ready, isFullscreen } = viewport;
+  const fullscreenLabel = isFullscreen ? "Exit fullscreen" : "Fullscreen";
   return (
     <div
       role="group"
       aria-label="Zoom"
       className={cn("flex items-center gap-1", className)}
     >
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Zoom out"
-        disabled={!viewport.canZoomOut}
-        onClick={viewport.zoomOut}
-      >
-        <ZoomOutIcon aria-hidden="true" />
-      </Button>
+      <IconTooltip label="Zoom out">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Zoom out"
+          disabled={!viewport.canZoomOut}
+          onClick={viewport.zoomOut}
+        >
+          <ZoomOutIcon aria-hidden="true" />
+        </Button>
+      </IconTooltip>
       <DropdownMenu>
         <DropdownMenuTrigger asChild disabled={!ready}>
           <Button
@@ -75,27 +79,31 @@ export function ZoomControls({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Zoom in"
-        disabled={!viewport.canZoomIn}
-        onClick={viewport.zoomIn}
-      >
-        <ZoomInIcon aria-hidden="true" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-        onClick={viewport.toggleFullscreen}
-      >
-        {isFullscreen ? (
-          <MinimizeIcon aria-hidden="true" />
-        ) : (
-          <MaximizeIcon aria-hidden="true" />
-        )}
-      </Button>
+      <IconTooltip label="Zoom in">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Zoom in"
+          disabled={!viewport.canZoomIn}
+          onClick={viewport.zoomIn}
+        >
+          <ZoomInIcon aria-hidden="true" />
+        </Button>
+      </IconTooltip>
+      <IconTooltip label={fullscreenLabel}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={fullscreenLabel}
+          onClick={viewport.toggleFullscreen}
+        >
+          {isFullscreen ? (
+            <MinimizeIcon aria-hidden="true" />
+          ) : (
+            <MaximizeIcon aria-hidden="true" />
+          )}
+        </Button>
+      </IconTooltip>
     </div>
   );
 }

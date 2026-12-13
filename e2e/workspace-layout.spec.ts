@@ -114,7 +114,9 @@ test.describe("at 1440×900", () => {
   });
 });
 
-// Below lg the panel stacks under a 60dvh canvas, and the page scrolls.
+// Below lg the panel's footer stacks under a 60dvh canvas, and the page
+// scrolls; the adjustments themselves open in a sheet (#77,
+// responsive-a11y.spec.ts).
 test("at 375px the panel stacks under the canvas and the action stays reachable", async ({
   page,
 }) => {

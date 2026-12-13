@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { WorkspacePanelProvider } from "./workspace-panel";
 
 /**
  * The workspace's height on `lg` and up: the viewport below the site header
@@ -14,14 +15,23 @@ export const WORKSPACE_HEIGHT = "lg:h-[calc(100dvh-3.5rem-1px)]";
  * - `lg` and up: one row the height of the viewport below the header. The
  *   canvas takes all the room the toolbar and the ~20rem panel leave, and
  *   only the panel's body scrolls.
- * - Below `lg`: the panel stacks under a 60dvh canvas and the page scrolls.
- *   The canvas uses `touch-action: none`, so the panel below it leaves room
- *   for a finger to scroll the page.
+ * - Below `lg`: the panel's footer (the primary action) stacks under a
+ *   60dvh canvas, and its body opens in a sheet from the toolbar (#77,
+ *   `WorkspacePanelProvider`). The canvas uses `touch-action: none`, so the
+ *   footer below it leaves room for a finger to scroll the page.
  *
  * The site footer hides itself on `lg` while a shell is on the page
  * (`site-footer.tsx`).
  */
-export function WorkspaceShell({
+export function WorkspaceShell(props: ComponentProps<typeof WorkspaceLayout>) {
+  return (
+    <WorkspacePanelProvider>
+      <WorkspaceLayout {...props} />
+    </WorkspacePanelProvider>
+  );
+}
+
+function WorkspaceLayout({
   title,
   toolbar,
   panel,

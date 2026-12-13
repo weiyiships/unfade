@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { type CompareMode, CompareModeToggle } from "./compare-mode-toggle";
 import { KeyboardShortcutsButton } from "./keyboard-shortcuts-button";
 import type { ImageViewport } from "./use-image-viewport";
+import { WorkspacePanelTrigger } from "./workspace-panel";
 import { ZoomControls } from "./zoom-controls";
 
 /**
@@ -15,7 +16,8 @@ import { ZoomControls } from "./zoom-controls";
  * - `status`: a short, visual state label; the live status line is in the panel.
  * - `end`: actions at the far end (download links now, the export dialog later).
  *
- * It wraps onto more rows on narrow screens.
+ * It wraps onto more rows on narrow screens. Below `lg` it also has the
+ * button that opens the panel in a sheet (#77, `WorkspacePanelTrigger`).
  */
 export function WorkspaceToolbar({
   label = "Image tools",
@@ -45,6 +47,7 @@ export function WorkspaceToolbar({
       className="flex flex-wrap items-center gap-2 border-b px-2 py-2 lg:px-4"
     >
       {start}
+      <WorkspacePanelTrigger />
       {showModes && (
         <CompareModeToggle mode={mode} onModeChange={onModeChange} />
       )}
