@@ -9,9 +9,9 @@ import { downloadRestoredImage } from "./download-image";
 type RouteContext = { params: Promise<{ id: string }> };
 
 /**
- * `GET /api/restorations/:id/download?format=png|jpeg` (#14). Thin: read the
- * format and the owner, then hand off. A repeated `format` is passed as a
- * list, which the schema rejects. Faults return a generic 500 that names
+ * `GET /api/restorations/:id/download?format=png|jpeg[&name=…][&quality=60-100]`
+ * (#14, #74). Thin: read the query and the owner, then hand off. A repeated
+ * parameter is passed as a list, which the schema rejects. Faults return a generic 500 that names
  * nothing, logged as `downloads.restoration`.
  */
 export async function getRestorationDownload(
@@ -20,13 +20,21 @@ export async function getRestorationDownload(
 ): Promise<Response> {
   try {
     const { id } = await context.params;
-    const formats = request.nextUrl.searchParams.getAll("format");
+    const params = request.nextUrl.searchParams;
+    const param = (key: string) => {
+      const values = params.getAll(key);
+      return values.length > 1 ? values : values[0];
+    };
     return await downloadRestoredImage({
       db: getDb(),
       store: selectImageStore(process.env),
       owner: await getRequestOwner(request),
       restorationId: id,
-      format: formats.length > 1 ? formats : formats[0],
+      query: {
+        format: param("format"),
+        name: param("name"),
+        quality: param("quality"),
+      },
     });
   } catch (error) {
     logError("downloads.restoration", error);

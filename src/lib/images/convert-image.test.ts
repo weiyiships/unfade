@@ -33,6 +33,24 @@ async function bytesOf(body: ReadableStream<Uint8Array>) {
   return new Uint8Array(await new Response(body).arrayBuffer());
 }
 
+// Noise, so JPEG quality makes a clear difference to the file size.
+const NOISE_SIDE = 64;
+async function noisyPng(): Promise<Uint8Array> {
+  const pixels = Buffer.alloc(NOISE_SIDE * NOISE_SIDE * 3);
+  let seed = 7;
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (seed * 48271) % 2147483647; // Park-Miller, deterministic
+    pixels[i] = seed % 256;
+  }
+  return new Uint8Array(
+    await sharp(pixels, {
+      raw: { width: NOISE_SIDE, height: NOISE_SIDE, channels: 3 },
+    })
+      .png()
+      .toBuffer(),
+  );
+}
+
 const MIME: Record<Source, string> = {
   png: "image/png",
   jpeg: "image/jpeg",
@@ -93,6 +111,62 @@ describe("convertImage", () => {
     const meta = await sharp(await bytesOf(output.body)).metadata();
 
     expect(meta.hasAlpha).toBe(true);
+  });
+
+  it("encodes a JPEG at the requested quality, at the same size in pixels", async () => {
+    const input = await noisyPng();
+
+    const low = await bytesOf(
+      (await convertImage(stored(input, "image/png"), "jpeg", { quality: 60 }))
+        .body,
+    );
+    const high = await bytesOf(
+      (await convertImage(stored(input, "image/png"), "jpeg", { quality: 100 }))
+        .body,
+    );
+
+    expect(low.length).toBeLessThan(high.length);
+    for (const bytes of [low, high]) {
+      expect(await sharp(bytes).metadata()).toMatchObject({
+        format: "jpeg",
+        width: NOISE_SIDE,
+        height: NOISE_SIDE,
+      });
+    }
+  });
+
+  it("uses quality 95 when none is asked for", async () => {
+    const input = await noisyPng();
+
+    const byDefault = await bytesOf(
+      (await convertImage(stored(input, "image/png"), "jpeg")).body,
+    );
+    const at95 = await bytesOf(
+      (await convertImage(stored(input, "image/png"), "jpeg", { quality: 95 }))
+        .body,
+    );
+
+    expect(byDefault).toEqual(at95);
+  });
+
+  it("re-encodes a stored JPEG when a quality is asked for", async () => {
+    const input = new Uint8Array(
+      await sharp(await noisyPng())
+        .jpeg({ quality: 100 })
+        .toBuffer(),
+    );
+
+    const output = await bytesOf(
+      (await convertImage(stored(input, "image/jpeg"), "jpeg", { quality: 60 }))
+        .body,
+    );
+
+    expect(output).not.toEqual(input);
+    expect(output.length).toBeLessThan(input.length);
+    expect(await sharp(output).metadata()).toMatchObject({
+      width: NOISE_SIDE,
+      height: NOISE_SIDE,
+    });
   });
 
   it("rejects bytes that aren't a decodable image when it has to convert", async () => {

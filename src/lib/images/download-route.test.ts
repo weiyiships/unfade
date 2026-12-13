@@ -126,6 +126,67 @@ describe("GET /api/restorations/[id]/download", () => {
     },
   );
 
+  // #74: the export dialog's name and JPEG quality, from the query string.
+  it("sends a full-resolution JPEG whose bytes follow the requested quality", async () => {
+    const side = 257;
+    const pixels = Buffer.alloc(side * side * 3);
+    let state = 11;
+    for (let i = 0; i < pixels.length; i++) {
+      state = (state * 48271) % 2147483647; // Park-Miller, deterministic noise
+      pixels[i] = state % 256;
+    }
+    const stored = await sharp(pixels, {
+      raw: { width: side, height: side, channels: 3 },
+    })
+      .png()
+      .toBuffer();
+    const { cookie, id } = await seed(new Uint8Array(stored));
+
+    const low = await get(id, "?format=jpeg&quality=60", cookie);
+    const high = await get(id, "?format=jpeg&quality=100", cookie);
+    const lowBytes = Buffer.from(await low.arrayBuffer());
+    const highBytes = Buffer.from(await high.arrayBuffer());
+
+    expect([low.status, high.status]).toEqual([200, 200]);
+    expect(lowBytes.length).toBeLessThan(highBytes.length);
+    for (const bytes of [lowBytes, highBytes]) {
+      expect(await sharp(bytes).metadata()).toMatchObject({
+        format: "jpeg",
+        width: side,
+        height: side,
+      });
+    }
+  });
+
+  it("names the attachment from the name parameter", async () => {
+    const { cookie, id } = await seed();
+
+    const response = await get(
+      id,
+      `?format=jpeg&name=${encodeURIComponent("Oma's Hochzeit ü")}`,
+      cookie,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe(
+      `attachment; filename="Oma's Hochzeit _.jpg"; filename*=UTF-8''Oma%27s%20Hochzeit%20%C3%BC.jpg`,
+    );
+  });
+
+  it.each([
+    ["a quality with PNG", "?format=png&quality=80"],
+    ["a repeated quality", "?format=jpeg&quality=80&quality=90"],
+    ["a repeated name", "?format=png&name=a&name=b"],
+    ["an out-of-range quality", "?format=jpeg&quality=30"],
+  ])("answers %s with 400", async (_label, query) => {
+    const { cookie, id } = await seed();
+
+    const response = await get(id, query, cookie);
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("invalid_export");
+  });
+
   it("answers a missing format with 400", async () => {
     const { cookie, id } = await seed();
 
