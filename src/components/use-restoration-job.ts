@@ -18,6 +18,7 @@ export const CLIENT_MESSAGES = {
   startFailed: "We couldn't start the restoration. Please try again.",
   gone: "This restoration is no longer available. Please try again.",
   unreachable: "We lost touch with the restoration service. Please try again.",
+  noResult: "We couldn't load the restored photo. Please try again.",
 } as const;
 
 export type JobState =
@@ -26,6 +27,13 @@ export type JobState =
   | { phase: "running"; restoration: RestorationView }
   | { phase: "succeeded"; restoration: RestorationView }
   | { phase: "failed"; message: string };
+
+/** A finished job: what `onSettled` receives. */
+export type SettledJob = Extract<JobState, { phase: "succeeded" | "failed" }>;
+
+function isSettled(state: JobState): state is SettledJob {
+  return state.phase === "succeeded" || state.phase === "failed";
+}
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -52,9 +60,21 @@ function toState(restoration: RestorationView): JobState {
 /**
  * Starts a restoration and polls it until it finishes (FR-2: progress without
  * a refresh). Starting again abandons the previous job's polling.
+ * `onSettled` is called once when the current job succeeds or fails.
  */
-export function useRestorationJob(photoId: string) {
-  const [state, setState] = useState<JobState>({ phase: "idle" });
+export function useRestorationJob(
+  photoId: string,
+  { onSettled }: { onSettled?: (job: SettledJob) => void } = {},
+) {
+  const [state, setJobState] = useState<JobState>({ phase: "idle" });
+  const settledListener = useRef(onSettled);
+  useEffect(() => {
+    settledListener.current = onSettled;
+  }, [onSettled]);
+  const setState = useCallback((next: JobState) => {
+    setJobState(next);
+    if (isSettled(next)) settledListener.current?.(next);
+  }, []);
   // Each start gets a new run number; answers for an older run are ignored.
   const run = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -103,7 +123,7 @@ export function useRestorationJob(photoId: string) {
         POLL_INTERVAL_MS,
       );
     },
-    [],
+    [setState],
   );
 
   const start = useCallback(
@@ -158,7 +178,7 @@ export function useRestorationJob(photoId: string) {
             : CLIENT_MESSAGES.startFailed,
       });
     },
-    [photoId, poll],
+    [photoId, poll, setState],
   );
 
   return { state, start };

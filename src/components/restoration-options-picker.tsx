@@ -51,12 +51,15 @@ function withUpscale(
 
 /**
  * The restoration options (FR-3) as shadcn/ui choice cards: a checkbox per
- * step and a radio group for the upscale factor.
+ * step and a radio group for the upscale factor. It shows only the `error` it
+ * is given, so the owner decides when a message is due (after an attempt to
+ * apply, #69).
  */
 export function RestorationOptionsPicker({
   value,
   onChange,
   disabled = false,
+  error = null,
 }: {
   value: RestorationOptionsInput;
   onChange: (
@@ -64,14 +67,13 @@ export function RestorationOptionsPicker({
     parsed: RestorationOptions | null,
   ) => void;
   disabled?: boolean;
+  error?: string | null;
 }) {
   const id = useId();
   const errorId = `${id}-error`;
   const upscaleLabelId = `${id}-upscale-label`;
   const upscaleDescriptionId = `${id}-upscale-description`;
 
-  const result = restorationOptionsSchema.safeParse(value);
-  const error = result.success ? null : result.error.issues[0]?.message;
   const upscale: UpscaleChoice =
     value.upscale === 2 ? "2" : value.upscale === 4 ? "4" : "off";
 

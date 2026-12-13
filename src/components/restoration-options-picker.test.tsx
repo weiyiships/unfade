@@ -110,7 +110,7 @@ describe("RestorationOptionsPicker", () => {
     expect(parsed).not.toHaveProperty("upscale");
   });
 
-  it("shows an error and reports null when every option is off", async () => {
+  it("reports null when every option is off, without showing an error yet (#69)", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn<OnChange>();
     render(<Harness onChange={onChange} />);
@@ -119,15 +119,14 @@ describe("RestorationOptionsPicker", () => {
       screen.getByRole("checkbox", { name: "General restoration" }),
     );
 
-    expect(screen.getByRole("alert")).toHaveTextContent(NO_OPTIONS_MESSAGE);
     expect(lastCall(onChange)[1]).toBeNull();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
       screen.getByRole("group", { name: /restoration options/i }),
-    ).toHaveAttribute("aria-invalid", "true");
+    ).not.toHaveAttribute("aria-invalid");
 
     await user.click(screen.getByRole("radio", { name: "2x" }));
 
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(lastCall(onChange)[1]).toEqual({
       restore: false,
       faces: false,
@@ -136,7 +135,22 @@ describe("RestorationOptionsPicker", () => {
     });
   });
 
-  it("every reachable state parses or is the empty-selection error", () => {
+  it("shows the error it is given and marks the group invalid", () => {
+    render(
+      <RestorationOptionsPicker
+        value={{ restore: false }}
+        error={NO_OPTIONS_MESSAGE}
+        onChange={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(NO_OPTIONS_MESSAGE);
+    const group = screen.getByRole("group", { name: /restoration options/i });
+    expect(group).toHaveAttribute("aria-invalid", "true");
+    expect(group).toHaveAccessibleDescription(NO_OPTIONS_MESSAGE);
+  });
+
+  it("every reachable state reports parsed options or null, and shows no error on its own", () => {
     for (const restore of [true, false])
       for (const faces of [true, false])
         for (const colorize of [true, false])
@@ -148,8 +162,11 @@ describe("RestorationOptionsPicker", () => {
             const { unmount } = render(
               <RestorationOptionsPicker value={value} onChange={() => {}} />,
             );
+            expect(screen.queryByRole("alert")).not.toBeInTheDocument();
             const valid = restorationOptionsSchema.safeParse(value).success;
-            expect(screen.queryByRole("alert") === null).toBe(valid);
+            expect(valid).toBe(
+              restore || faces || colorize || upscale !== undefined,
+            );
             unmount();
           }
   });
