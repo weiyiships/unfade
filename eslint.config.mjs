@@ -20,6 +20,8 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // Python restorer and its virtualenv (local-restorer/README.md).
+      "local-restorer/**",
     ],
   },
 ];

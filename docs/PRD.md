@@ -22,7 +22,7 @@ Old photographs become blurry, faded, scratched, or damaged over time. People wh
 ## 4. Non-goals
 
 - Manual editing tools (brushes, layers, cropping, curves, or retouching)
-- Training or hosting our own restoration models
+- Training our own restoration models. Running existing open-source models (GFPGAN, Real-ESRGAN, SCUNet, DDColor) on a free host or in the browser is in scope, so the app can run at no cost.
 - Video restoration or batch processing of whole albums (v1)
 - Physical photo scanning, printing, or ordering prints
 - Payments, subscriptions, or credit systems
@@ -111,7 +111,7 @@ Each story rests on an assumption to test (Mom Test).
 ## 8. Non-functional requirements
 
 - Responsive and usable at 375px width
-- Upload starts within 1 second of choosing a file; a typical restoration finishes in under 60 seconds
+- Upload starts within 1 second of choosing a file; a typical restoration finishes in under 60 seconds on a paid API. On the free self-hosted CPU provider a restoration may take several minutes, and the page keeps showing progress
 - Uploaded and restored images are private: stored with unguessable URLs and served only to their owner
 - Photos are never used for training or shared with third parties beyond the restoration API
 - API keys are kept server-side and never exposed to the browser
@@ -120,18 +120,18 @@ Each story rests on an assumption to test (Mom Test).
 
 ## 9. Technical approach
 
-| Layer          | Choice                                                                                                                                                               |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Framework      | Next.js (App Router), TypeScript                                                                                                                                     |
-| UI             | Tailwind CSS + shadcn/ui                                                                                                                                             |
-| AI restoration | Replicate by default (restoration, face enhancement, colorization, and upscaling models); Gemini image editing evaluated in Sprint 2; called from server routes only |
-| Image storage  | Vercel Blob (private) for originals and results                                                                                                                      |
-| DB             | Postgres (Neon via Vercel Marketplace)                                                                                                                               |
-| ORM            | Drizzle                                                                                                                                                              |
-| Job status     | Polling every 2 to 3s while a restoration runs                                                                                                                       |
-| Auth           | JWT in httpOnly cookies, email and password (bcrypt or argon2 hashing); route protection in Next.js middleware                                                       |
-| Tests          | Vitest (unit), Playwright (end-to-end upload, restore, and download flow)                                                                                            |
-| Deploy         | Vercel + GitHub Actions CI                                                                                                                                           |
+| Layer          | Choice                                                                                                                                                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Framework      | Next.js (App Router), TypeScript                                                                                                                                                                                                         |
+| UI             | Tailwind CSS + shadcn/ui                                                                                                                                                                                                                 |
+| AI restoration | Open-source models: a self-hosted restorer on a free Hugging Face Space (restore, faces, colorize, upscale), plus in-browser upscaling with ONNX Runtime Web; Replicate or Gemini remain optional paid providers behind the same adapter |
+| Image storage  | Vercel Blob (private) for originals and results                                                                                                                                                                                          |
+| DB             | Postgres (Neon via Vercel Marketplace)                                                                                                                                                                                                   |
+| ORM            | Drizzle                                                                                                                                                                                                                                  |
+| Job status     | Polling every 2 to 3s while a restoration runs                                                                                                                                                                                           |
+| Auth           | JWT in httpOnly cookies, email and password (bcrypt or argon2 hashing); route protection in Next.js middleware                                                                                                                           |
+| Tests          | Vitest (unit), Playwright (end-to-end upload, restore, and download flow)                                                                                                                                                                |
+| Deploy         | Vercel + GitHub Actions CI                                                                                                                                                                                                               |
 
 **Core data model (draft)**
 

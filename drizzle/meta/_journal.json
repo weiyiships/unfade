@@ -71,6 +71,13 @@
       "when": 1796683921694,
       "tag": "0009_photos_original_url_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797124780780,
+      "tag": "0010_loving_nomad",
+      "breakpoints": true
     }
   ]
 }

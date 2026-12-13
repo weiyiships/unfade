@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FakeProvider } from "./fake-provider";
 import { ReplicateProvider } from "./replicate-provider";
+import { SelfhostedProvider } from "./selfhosted-provider";
 import {
   configuredProviderName,
   selectProvider,
@@ -39,6 +40,25 @@ describe("selectProvider", () => {
     expect(() =>
       selectProvider({ RESTORATION_PROVIDER: "midjourney" }),
     ).toThrow(/RESTORATION_PROVIDER/);
+  });
+
+  it("returns SelfhostedProvider when RESTORATION_PROVIDER=selfhosted", () => {
+    expect(
+      selectProvider({
+        RESTORATION_PROVIDER: "selfhosted",
+        SELFHOSTED_RESTORER_URL: "https://someone-unfade.hf.space",
+        SELFHOSTED_RESTORER_TOKEN: "test",
+      }),
+    ).toBeInstanceOf(SelfhostedProvider);
+  });
+
+  it("refuses selfhosted without its URL", () => {
+    expect(() =>
+      selectProvider({
+        RESTORATION_PROVIDER: "selfhosted",
+        SELFHOSTED_RESTORER_TOKEN: "test",
+      }),
+    ).toThrow(/SELFHOSTED_RESTORER_URL/);
   });
 
   it("returns ReplicateProvider when RESTORATION_PROVIDER=replicate", () => {

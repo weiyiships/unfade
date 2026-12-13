@@ -2,6 +2,7 @@ import { z } from "zod";
 import { FakeProvider } from "./fake-provider";
 import { PROVIDER_NAMES, type ProviderName } from "./provider-names";
 import { parseReplicateEnv, ReplicateProvider } from "./replicate-provider";
+import { parseSelfhostedEnv, SelfhostedProvider } from "./selfhosted-provider";
 import type { RestorationProvider } from "./types";
 
 const envSchema = z.object({
@@ -21,6 +22,7 @@ const FACTORIES: Partial<
       failFirstAttempt: env.FAKE_PROVIDER_FAIL_EVERY_FIRST === "1",
     }),
   replicate: (env) => new ReplicateProvider(parseReplicateEnv(env)),
+  selfhosted: (env) => new SelfhostedProvider(parseSelfhostedEnv(env)),
 };
 
 /** The adapter new jobs start with. Throws if RESTORATION_PROVIDER is unknown. */
