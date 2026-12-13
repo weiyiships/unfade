@@ -1,3 +1,8 @@
+import sharp from "sharp";
+import {
+  expectedOutputSize,
+  type ImageSize,
+} from "@/lib/domain/image-dimensions";
 import { ProviderError } from "./provider-error";
 import type {
   ProviderOutput,
@@ -7,22 +12,23 @@ import type {
 } from "./types";
 
 const DEFAULT_PROCESSING_MS = 3_000;
-const OUTPUT_URL_PATTERN = /^https:\/\/fake\.provider\.test\/fake-[^/]+\.png$/;
-// A 1x1 transparent PNG, so tests and e2e get a real image.
-const ONE_PIXEL_PNG = Uint8Array.from(
-  atob(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
-  ),
-  (c) => c.charCodeAt(0),
-);
-const JOB_ID_PATTERN = /^(fake-.+)\.(\d+)\.(\d+)\.(ok|fail)$/;
+// Job id: `fake-<restorationId>.<startedAt>.<processingMs>.<W>x<H>.<ok|fail>`,
+// where W x H is the output size.
+const JOB_ID_PATTERN = /^(fake-.+)\.(\d+)\.(\d+)\.(\d+x\d+)\.(ok|fail)$/;
+// Output URL: `https://fake.provider.test/fake-<restorationId>.<W>x<H>.png`.
+const OUTPUT_URL_PATTERN =
+  /^https:\/\/fake\.provider\.test\/fake-[^/]+\.(\d+)x(\d+)\.png$/;
+// Keeps a fake output small enough to encode quickly in tests and e2e.
+const MAX_OUTPUT_PIXELS = 100_000_000;
 
 /**
  * Deterministic stand-in for a real provider, for tests and e2e.
  *
  * Stateless: everything `getStatus` needs (start time, processing window,
- * failure mode) is encoded in the provider job id, so a job started in one
- * request can be polled from any instance, process, or function (#29).
+ * output size, failure mode) is encoded in the provider job id, so a job
+ * started in one request can be polled from any instance, process, or
+ * function (#29). The output is a plain PNG of the input's size times the
+ * upscale factor (#70), with no input cap.
  */
 export class FakeProvider implements RestorationProvider {
   private readonly processingMs: number;
@@ -48,30 +54,49 @@ export class FakeProvider implements RestorationProvider {
   async start(job: RestorationJob): Promise<string> {
     const fails = this.fail || (this.failFirstAttempt && job.attempt === 1);
     const outcome = fails ? "fail" : "ok";
-    return `fake-${job.restorationId}.${Date.now()}.${this.processingMs}.${outcome}`;
+    const upscale = job.steps.find((step) => step.kind === "upscale");
+    const size = expectedOutputSize(job.inputSize, {
+      upscale: upscale?.kind === "upscale" ? upscale.factor : undefined,
+    });
+    return `fake-${job.restorationId}.${Date.now()}.${this.processingMs}.${size.width}x${size.height}.${outcome}`;
   }
 
   async getStatus(providerJobId: string): Promise<ProviderStatus> {
     const match = JOB_ID_PATTERN.exec(providerJobId);
     if (!match) return { status: "failed", error: "Unknown job" };
-    const [, name, startedAt, processingMs, outcome] = match;
+    const [, name, startedAt, processingMs, size, outcome] = match;
     if (Date.now() - Number(startedAt) < Number(processingMs)) {
       return { status: "processing" };
     }
     if (outcome === "fail") return { status: "failed", error: "Fake failure" };
     return {
       status: "succeeded",
-      outputUrl: `https://fake.provider.test/${name}.png`,
+      outputUrl: `https://fake.provider.test/${name}.${size}.png`,
     };
   }
 
   async fetchOutput(outputUrl: string): Promise<ProviderOutput> {
-    if (!OUTPUT_URL_PATTERN.test(outputUrl)) {
+    const size = outputSizeOf(outputUrl);
+    if (!size) {
       throw new ProviderError("Unexpected output URL", { retryable: false });
     }
+    const png = await sharp({
+      create: { ...size, channels: 3, background: { r: 128, g: 128, b: 128 } },
+    })
+      .png()
+      .toBuffer();
     return {
-      body: new Blob([ONE_PIXEL_PNG]).stream(),
+      body: new Blob([new Uint8Array(png)]).stream(),
       contentType: "image/png",
     };
   }
+}
+
+function outputSizeOf(outputUrl: string): ImageSize | null {
+  const match = OUTPUT_URL_PATTERN.exec(outputUrl);
+  if (!match) return null;
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  const valid = width > 0 && height > 0 && width * height <= MAX_OUTPUT_PIXELS;
+  return valid ? { width, height } : null;
 }

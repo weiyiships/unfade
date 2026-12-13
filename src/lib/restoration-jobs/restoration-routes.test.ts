@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/restorations/route";
 import { GET } from "@/app/api/restorations/[id]/route";
@@ -137,6 +138,38 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/png");
   });
+
+  // The whole path: request body → restorationOptionsSchema → stored options
+  // → orderOptions → provider → stored result. The fake's output is the
+  // photo's size times the factor, so a dropped or changed factor shows up in
+  // the result's pixel size (#70).
+  it.each([
+    [undefined, 10, 10],
+    [2, 20, 20],
+    [4, 40, 40],
+  ] as const)(
+    "carries upscale %s from the request to the result's pixel size",
+    async (upscale, width, height) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { cookie, photo } = await visitorWithPhoto();
+
+      const { restoration } = await json(
+        await post({ photoId: photo.id, options: { upscale } }, cookie),
+      );
+      vi.advanceTimersByTime(5_000);
+      const done = await json(await get(restoration.id, cookie));
+      expect(done.restoration.status).toBe("succeeded");
+
+      const image = await getResultImage(
+        new NextRequest(`http://localhost${done.restoration.resultImageUrl}`, {
+          headers: cookieHeader(cookie),
+        }),
+        { params: Promise.resolve({ id: restoration.id }) },
+      );
+      const bytes = Buffer.from(await image.arrayBuffer());
+      expect(await sharp(bytes).metadata()).toMatchObject({ width, height });
+    },
+  );
 
   it("saves the chosen options with general restoration on by default", async () => {
     const { cookie, photo } = await visitorWithPhoto();

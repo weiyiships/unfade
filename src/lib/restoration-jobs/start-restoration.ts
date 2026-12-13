@@ -63,6 +63,7 @@ export async function startRestoration(input: {
       imageUrl: await input.store.providerUrl(photo.originalUrl),
       steps: orderOptions(parseStoredOptions(queued.optionsJson)),
       attempt: await countPhotoRestorations(db, photo.id),
+      inputSize: { width: photo.width, height: photo.height },
     });
   } catch {
     const failed = await finishRestoration(

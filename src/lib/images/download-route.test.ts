@@ -98,6 +98,34 @@ describe("GET /api/restorations/[id]/download", () => {
     expect(jpeg.headers.get("content-type")).toBe("image/jpeg");
   });
 
+  // PRD FR-5: the download keeps the full restored resolution (#70).
+  it.each(["png", "jpeg"] as const)(
+    "sends a %s with the stored result's full pixel size",
+    async (format) => {
+      const stored = await sharp({
+        create: {
+          width: 1601,
+          height: 1203,
+          channels: 3,
+          background: { r: 90, g: 60, b: 30 },
+        },
+      })
+        .png()
+        .toBuffer();
+      const { cookie, id } = await seed(new Uint8Array(stored));
+
+      const response = await get(id, `?format=${format}`, cookie);
+      const bytes = Buffer.from(await response.arrayBuffer());
+
+      expect(response.status).toBe(200);
+      expect(await sharp(bytes).metadata()).toMatchObject({
+        format,
+        width: 1601,
+        height: 1203,
+      });
+    },
+  );
+
   it("answers a missing format with 400", async () => {
     const { cookie, id } = await seed();
 

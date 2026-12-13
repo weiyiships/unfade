@@ -76,7 +76,7 @@ describe("describeOptions (#16)", () => {
       "General restoration",
       "Face enhancement",
       "Colorization",
-      "Upscaling 4×",
+      "Upscale 4×",
     ]);
   });
 
@@ -88,7 +88,7 @@ describe("describeOptions (#16)", () => {
         colorize: true,
         upscale: 2,
       }),
-    ).toEqual(["Colorization", "Upscaling 2×"]);
+    ).toEqual(["Colorization", "Upscale 2×"]);
   });
 
   it("describes the defaults as general restoration only", () => {
