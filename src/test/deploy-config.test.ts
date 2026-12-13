@@ -75,7 +75,9 @@ describe(".env.example", () => {
     for (const line of assignments) {
       const [name, value] = line.split("=", 2);
       if (name === "RESTORATION_PROVIDER") {
-        expect(["", "fake", "replicate", "gemini"]).toContain(value);
+        expect(["", "fake", "replicate", "gemini", "selfhosted"]).toContain(
+          value,
+        );
       } else {
         expect(value, name).toBe("");
       }

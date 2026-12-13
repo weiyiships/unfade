@@ -1,0 +1,1 @@
+ALTER TYPE "public"."restoration_provider" ADD VALUE 'selfhosted';
