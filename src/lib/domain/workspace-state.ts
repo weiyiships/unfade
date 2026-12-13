@@ -40,7 +40,16 @@ export type WorkspaceEvent =
   | { type: "edit"; options: RestorationOptionsInput }
   | { type: "start" }
   | { type: "succeeded"; result: WorkspaceResult }
-  | { type: "failed"; message: string };
+  | { type: "failed"; message: string }
+  /**
+   * Show a saved result (or, with null, only the original) and the options
+   * that made it, without starting a job (#75 history). Pending options stay.
+   */
+  | {
+      type: "show";
+      result: WorkspaceResult | null;
+      applied: RestorationOptions | null;
+    };
 
 export type PrimaryAction = { label: string; disabled: boolean };
 
@@ -156,6 +165,16 @@ export function workspaceReducer(
     case "failed": {
       if (state.status !== "processing") return state;
       return { ...state, status: "failed", error: event.message };
+    }
+    case "show": {
+      if (state.status === "processing") return state;
+      const next = {
+        ...state,
+        result: event.result,
+        applied: event.result ? event.applied : null,
+        error: null,
+      };
+      return { ...next, status: settled(next) };
     }
   }
 }
