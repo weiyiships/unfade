@@ -9,6 +9,7 @@ import succeeded from "./fixtures/replicate/succeeded.json";
 import { ProviderError } from "./provider-error";
 import { REPLICATE_MODELS } from "./replicate-models";
 import {
+  describeReplicateProgress,
   parseReplicateEnv,
   predictionSchema,
   ReplicateProvider,
@@ -460,6 +461,45 @@ describe("ReplicateProvider chained steps", () => {
       expect(error).toMatchObject({ retryable: false });
     },
   );
+});
+
+describe("describeReplicateProgress (#73)", () => {
+  it("counts the steps still to start after the running prediction", () => {
+    expect(
+      describeReplicateProgress(`replicate:${PREDICTION_ID}:faces,upscale-4`),
+    ).toEqual({ remainingSteps: 2 });
+    expect(
+      describeReplicateProgress(`replicate:${PREDICTION_ID}:upscale-2`),
+    ).toEqual({ remainingSteps: 1 });
+    expect(describeReplicateProgress(`replicate:${PREDICTION_ID}:`)).toEqual({
+      remainingSteps: 0,
+    });
+  });
+
+  it("follows the job id a chained getStatus hands back", async () => {
+    const { replicate } = provider(
+      json(succeeded),
+      json({ ...starting, id: "nextprediction123" }, 201),
+    );
+    const next = await replicate.getStatus(
+      `replicate:${PREDICTION_ID}:faces,upscale-4`,
+    );
+    expect(next.status).toBe("processing");
+    if (next.status !== "processing" || !next.providerJobId) {
+      throw new Error("Expected a new job id");
+    }
+    expect(describeReplicateProgress(next.providerJobId)).toEqual({
+      remainingSteps: 1,
+    });
+  });
+
+  it("returns null for ids it can't read, without leaking anything", () => {
+    expect(describeReplicateProgress("job-1")).toBeNull();
+    expect(describeReplicateProgress("selfhosted:abc")).toBeNull();
+    expect(
+      describeReplicateProgress(`replicate:${PREDICTION_ID}:sharpen`),
+    ).toBeNull();
+  });
 });
 
 describe("ReplicateProvider.fetchOutput (#11)", () => {

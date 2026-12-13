@@ -6,6 +6,7 @@ import { REPLICATE_MODELS } from "./replicate-models";
 import {
   outputContentType,
   type ProviderOutput,
+  type ProviderProgress,
   type ProviderStatus,
   type RestorationJob,
   type RestorationProvider,
@@ -94,6 +95,18 @@ function decodeJobId(
     remaining.push(step);
   }
   return { predictionId, remaining };
+}
+
+/**
+ * How far a chained job is, read from its stored id alone (#73): the number
+ * of steps still to start after the running prediction. Null for an id this
+ * adapter can't read. The prediction id itself never leaves this module.
+ */
+export function describeReplicateProgress(
+  providerJobId: string,
+): ProviderProgress | null {
+  const job = decodeJobId(providerJobId);
+  return job ? { remainingSteps: job.remaining.length } : null;
 }
 
 function isRetryable(httpStatus: number): boolean {

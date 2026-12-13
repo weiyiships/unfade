@@ -27,6 +27,13 @@ export type ProviderStatus =
   | { status: "succeeded"; outputUrl: string }
   | { status: "failed"; error: string };
 
+/**
+ * What a provider job id says about a chained job's progress: how many
+ * selected steps are still to start after the running one. Only adapters that
+ * run one model per step (Replicate) can tell (#73).
+ */
+export type ProviderProgress = { remainingSteps: number };
+
 /** A downloaded output image. Never hand the provider's URL to the client. */
 export type ProviderOutput = {
   body: ReadableStream<Uint8Array>;

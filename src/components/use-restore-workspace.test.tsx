@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { USER_MESSAGES } from "@/lib/restoration-jobs/user-messages";
 import type { RestorationView } from "@/lib/validation/restoration-view";
 import { NO_OPTIONS_MESSAGE } from "@/lib/validation/restoration-options";
 import { POLL_INTERVAL_MS } from "./use-restoration-job";
@@ -12,12 +13,14 @@ const view = (
   id: string,
   status: RestorationView["status"],
   error: string | null = null,
+  steps: RestorationView["steps"] = null,
 ): RestorationView => ({
   id,
   status,
   error,
   resultImageUrl:
     status === "succeeded" ? `/api/restorations/${id}/image` : null,
+  steps,
 });
 const ok = (restoration: RestorationView, status = 200) =>
   Response.json({ restoration }, { status });
@@ -257,6 +260,182 @@ describe("useRestoreWorkspace", () => {
       status: "failed",
       result: null,
       error: "We couldn't load the restored photo. Please try again.",
+    });
+  });
+
+  describe("processing feedback (#73)", () => {
+    it("lists the selected steps, unknown until the server knows more", async () => {
+      server({ post: [ok(view("r1", "processing"), 201)] });
+      const { result } = setup();
+
+      act(() => result.current.setOptions({ faces: true, upscale: 2 }));
+      expect(result.current.steps).toEqual([]);
+      expect(result.current.stage).toBe("");
+      await act(async () => result.current.primaryAction.onClick());
+
+      expect(result.current.steps).toEqual([
+        { kind: "restore", label: "General restoration", status: null },
+        { kind: "faces", label: "Face enhancement", status: null },
+        { kind: "upscale", label: "Upscale 2×", status: null },
+      ]);
+      expect(result.current.stage).toBe("Processing 3 steps");
+    });
+
+    it("follows the server's per-step status as the job moves on", async () => {
+      server({
+        post: [
+          ok(
+            view("r1", "processing", null, [
+              { kind: "restore", status: "processing" },
+              { kind: "faces", status: "queued" },
+            ]),
+            201,
+          ),
+        ],
+        get: [
+          ok(
+            view("r1", "processing", null, [
+              { kind: "restore", status: "completed" },
+              { kind: "faces", status: "processing" },
+            ]),
+          ),
+          ok(
+            view("r1", "succeeded", null, [
+              { kind: "restore", status: "completed" },
+              { kind: "faces", status: "completed" },
+            ]),
+          ),
+        ],
+      });
+      const { result } = setup();
+      act(() => result.current.setOptions({ faces: true }));
+
+      await act(async () => result.current.primaryAction.onClick());
+      expect(result.current.stage).toBe("Step 1 of 2: General restoration");
+
+      await tick();
+      expect(result.current.steps.map((step) => step.status)).toEqual([
+        "completed",
+        "processing",
+      ]);
+      expect(result.current.stage).toBe("Step 2 of 2: Face enhancement");
+
+      await tick();
+      expect(result.current.status).toBe("completed");
+      expect(result.current.steps).toEqual([]);
+      expect(result.current.stage).toBe("");
+    });
+
+    it("shows the step a run failed at, with a next step and the same retry", async () => {
+      const { posts } = server({
+        post: [
+          ok(view("r1", "processing"), 201),
+          ok(view("r2", "processing"), 201),
+        ],
+        get: [
+          ok(
+            view("r1", "failed", USER_MESSAGES.failed, [
+              { kind: "restore", status: "completed" },
+              { kind: "colorize", status: "failed" },
+            ]),
+          ),
+        ],
+      });
+      const { result } = setup();
+      act(() => result.current.setOptions({ colorize: true }));
+      await act(async () => result.current.primaryAction.onClick());
+      await tick();
+
+      expect(result.current).toMatchObject({
+        status: "failed",
+        error: USER_MESSAGES.failed,
+        stage: "Stopped at step 2 of 2: Colorization",
+      });
+      expect(result.current.errorNextStep).toMatch(/Retry/);
+      expect(result.current.steps.map((step) => step.status)).toEqual([
+        "completed",
+        "failed",
+      ]);
+
+      await act(async () => result.current.primaryAction.onClick());
+      expect(posts).toHaveLength(2);
+      expect(posts[1]).toEqual(posts[0]);
+      expect(posts[1]).toEqual({
+        photoId: PHOTO_ID,
+        options: { restore: true, faces: false, colorize: true },
+      });
+      expect(result.current.errorNextStep).toBeNull();
+    });
+
+    it("lists no steps after a failure it can't place", async () => {
+      server({
+        post: [ok(view("r1", "processing"), 201)],
+        get: [ok(view("r1", "failed", USER_MESSAGES.timedOut))],
+      });
+      const { result } = setup();
+      await act(async () => result.current.primaryAction.onClick());
+      await tick();
+
+      expect(result.current).toMatchObject({
+        status: "failed",
+        steps: [],
+        stage: "",
+      });
+      expect(result.current.errorNextStep).toMatch(/Wait a minute/);
+    });
+
+    it("has no next step for a message it doesn't know", async () => {
+      server({
+        post: [
+          Response.json(
+            {
+              error: { code: "rate_limited", message: "Too many. Try later." },
+            },
+            { status: 429 },
+          ),
+        ],
+      });
+      const { result } = setup();
+      await act(async () => result.current.primaryAction.onClick());
+
+      expect(result.current.error).toBe("Too many. Try later.");
+      expect(result.current.errorNextStep).toBeNull();
+    });
+
+    it("disables conflicting actions while processing", async () => {
+      server({
+        post: [
+          ok(view("r1", "processing"), 201),
+          ok(view("r2", "processing"), 201),
+        ],
+        get: [ok(view("r1", "succeeded"))],
+      });
+      const { result } = setup();
+      expect(result.current).toMatchObject({
+        isProcessing: false,
+        exportDisabled: false,
+      });
+
+      await act(async () => result.current.primaryAction.onClick());
+      expect(result.current).toMatchObject({
+        isProcessing: true,
+        optionsDisabled: true,
+        exportDisabled: true,
+      });
+      expect(result.current.primaryAction.disabled).toBe(true);
+
+      await tick();
+      expect(result.current).toMatchObject({
+        isProcessing: false,
+        optionsDisabled: false,
+        exportDisabled: false,
+      });
+
+      act(() => result.current.setOptions({ faces: true }));
+      await act(async () => result.current.primaryAction.onClick());
+      // The earlier result stays on screen, but can't be exported mid-run.
+      expect(result.current.result?.id).toBe("r1");
+      expect(result.current.exportDisabled).toBe(true);
     });
   });
 

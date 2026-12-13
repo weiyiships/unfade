@@ -46,6 +46,7 @@ describe("startRestoration", () => {
       status: "processing",
       error: null,
       resultImageUrl: null,
+      steps: null,
     });
     expect(provider.start).toHaveBeenCalledWith({
       restorationId: result.restoration.id,
@@ -256,6 +257,7 @@ describe("startRestoration", () => {
           status: "failed",
           error: USER_MESSAGES.startFailed,
           resultImageUrl: null,
+          steps: null,
         },
       });
       if (!result.ok) return;
