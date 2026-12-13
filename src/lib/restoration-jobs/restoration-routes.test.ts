@@ -113,6 +113,7 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
       status: "processing",
       error: null,
       resultImageUrl: null,
+      steps: null,
     });
 
     const early = await get(restoration.id, cookie);
@@ -127,6 +128,8 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
       status: "succeeded",
       error: null,
       resultImageUrl: `/api/restorations/${restoration.id}/image`,
+      // The fake provider has no per-step status (#73).
+      steps: null,
     });
 
     const image = await getResultImage(

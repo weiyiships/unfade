@@ -1,4 +1,7 @@
 import type { Restoration } from "@/lib/db/types";
+import { deriveStepProgress } from "@/lib/domain/processing-steps";
+import { orderOptions } from "@/lib/domain/restoration-options";
+import { describeProviderProgress } from "@/lib/restoration/describe-progress";
 import type { RestorationView } from "@/lib/validation/restoration-view";
 
 export type { RestorationView };
@@ -18,5 +21,12 @@ export function toView(row: Restoration): RestorationView {
       row.status === "succeeded" && row.resultUrl
         ? `/api/restorations/${row.id}/image`
         : null,
+    // Derived from the stored options and job id; the id itself never leaves.
+    steps: deriveStepProgress(
+      orderOptions(row.optionsJson),
+      row.status,
+      describeProviderProgress(row.provider, row.providerJobId)
+        ?.remainingSteps ?? null,
+    ),
   };
 }
