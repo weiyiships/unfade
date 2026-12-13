@@ -4,6 +4,7 @@ import {
   describeOptions,
   OPTION_DESCRIPTIONS,
   orderOptions,
+  pipelineSummary,
 } from "./restoration-options";
 
 describe("orderOptions", () => {
@@ -95,5 +96,29 @@ describe("describeOptions (#16)", () => {
     expect(describeOptions(restorationOptionsSchema.parse({}))).toEqual([
       "General restoration",
     ]);
+  });
+});
+
+describe("pipelineSummary (#72)", () => {
+  it("names the active steps in the fixed order with short labels", () => {
+    expect(pipelineSummary({ upscale: 2, faces: true, restore: true })).toBe(
+      "Restore → Faces → Upscale 2×",
+    );
+    expect(
+      pipelineSummary({
+        restore: true,
+        faces: true,
+        colorize: true,
+        upscale: 4,
+      }),
+    ).toBe("Restore → Faces → Colorize → Upscale 4×");
+  });
+
+  it("applies the schema defaults: empty options mean restore only", () => {
+    expect(pipelineSummary({})).toBe("Restore");
+  });
+
+  it("returns null when no step is on", () => {
+    expect(pipelineSummary({ restore: false })).toBeNull();
   });
 });
