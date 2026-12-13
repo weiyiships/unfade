@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { restoredFileName } from "./download-file-name";
+import {
+  defaultExportBase,
+  exportFileName,
+  fileNameBase,
+  restoredFileName,
+} from "./download-file-name";
 
 describe("restoredFileName", () => {
   it.each([
@@ -79,6 +84,84 @@ describe("restoredFileName", () => {
     "falls back to photo-restored for %j",
     (name) => {
       expect(restoredFileName(name, "png")).toBe("photo-restored.png");
+    },
+  );
+});
+
+describe("fileNameBase", () => {
+  it("is the cleaned name without its image extension, or empty", () => {
+    expect(fileNameBase("../grandma 1952.jpg")).toBe("grandma 1952");
+    expect(fileNameBase("  ..  ")).toBe("");
+  });
+});
+
+describe("defaultExportBase", () => {
+  it("is the default download name without its extension", () => {
+    expect(defaultExportBase("grandma 1952.jpg")).toBe("grandma 1952-restored");
+    expect(defaultExportBase("")).toBe("photo-restored");
+  });
+});
+
+describe("exportFileName", () => {
+  it("uses the chosen name with the format's extension", () => {
+    expect(exportFileName("Wedding 1960", "family.jpg", "png")).toBe(
+      "Wedding 1960.png",
+    );
+    expect(exportFileName("Wedding 1960", "family.jpg", "jpeg")).toBe(
+      "Wedding 1960.jpg",
+    );
+  });
+
+  it("replaces an image extension the user typed, so the format decides", () => {
+    expect(exportFileName("wedding.png", "family.jpg", "jpeg")).toBe(
+      "wedding.jpg",
+    );
+    expect(exportFileName("wedding.JPEG", "family.jpg", "png")).toBe(
+      "wedding.png",
+    );
+  });
+
+  it("keeps dots that aren't an image extension", () => {
+    expect(exportFileName("scan.v2", "family.jpg", "png")).toBe("scan.v2.png");
+  });
+
+  it.each([
+    ["../../etc/passwd", "passwd.png"],
+    ["..\\..\\Windows\\system32\\evil", "evil.png"],
+    ["/tmp/x/../name", "name.png"],
+  ])("drops folders and traversal from %j", (name, expected) => {
+    expect(exportFileName(name, "family.jpg", "png")).toBe(expected);
+  });
+
+  it("removes control characters and line breaks", () => {
+    const name = exportFileName(
+      "a\r\nSet-Cookie: x\u0000\u007f",
+      "f.jpg",
+      "png",
+    );
+
+    expect(name).not.toMatch(/[\u0000-\u001f\u007f]/);
+    expect(name).toBe("a Set-Cookie_ x.png");
+  });
+
+  it("replaces characters that filesystems reject", () => {
+    expect(exportFileName('a"b<c>d|e?f*g:h', "f.jpg", "png")).toBe(
+      "a_b_c_d_e_f_g_h.png",
+    );
+  });
+
+  it("caps the chosen name at 100 characters", () => {
+    expect(exportFileName("b".repeat(300), "f.jpg", "jpeg")).toBe(
+      `${"b".repeat(100)}.jpg`,
+    );
+  });
+
+  it.each([undefined, "", "   ", "..", "///", "\u0000", ".png"])(
+    "falls back to the default name for %j",
+    (name) => {
+      expect(exportFileName(name, "grandma.jpg", "png")).toBe(
+        "grandma-restored.png",
+      );
     },
   );
 });
