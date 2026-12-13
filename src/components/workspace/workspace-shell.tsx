@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { SITE_CONTAINER } from "../site-container";
 import { WorkspacePanelProvider } from "./workspace-panel";
 
 /**
@@ -20,8 +21,9 @@ export const WORKSPACE_HEIGHT = "lg:h-[calc(100dvh-3.5rem-1px)]";
  *   `WorkspacePanelProvider`). The canvas uses `touch-action: none`, so the
  *   footer below it leaves room for a finger to scroll the page.
  *
- * The site footer hides itself on `lg` while a shell is on the page
- * (`site-footer.tsx`).
+ * The shell keeps the site's content width (`SITE_CONTAINER`), so its edges
+ * line up with the header's logo and last button. The site footer hides
+ * itself on `lg` while a shell is on the page (`site-footer.tsx`).
  */
 export function WorkspaceShell(props: ComponentProps<typeof WorkspaceLayout>) {
   return (
@@ -49,7 +51,7 @@ function WorkspaceLayout({
   return (
     <div
       data-slot="workspace-shell"
-      className={`flex w-full flex-col lg:flex-row lg:overflow-hidden ${WORKSPACE_HEIGHT}`}
+      className={`${SITE_CONTAINER} flex flex-col lg:flex-row lg:overflow-hidden ${WORKSPACE_HEIGHT}`}
     >
       <main className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
         <h1 className="sr-only">{title}</h1>
