@@ -40,7 +40,7 @@ export function ZoomControls({
       className={cn("flex items-center gap-1", className)}
     >
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-label="Zoom out"
         disabled={!viewport.canZoomOut}
@@ -51,7 +51,7 @@ export function ZoomControls({
       <DropdownMenu>
         <DropdownMenuTrigger asChild disabled={!ready}>
           <Button
-            variant="outline"
+            variant="ghost"
             aria-label={`Zoom ${viewport.zoomLabel}, presets`}
             className="min-w-20 tabular-nums"
           >
@@ -76,7 +76,7 @@ export function ZoomControls({
         </DropdownMenuContent>
       </DropdownMenu>
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-label="Zoom in"
         disabled={!viewport.canZoomIn}
@@ -85,7 +85,7 @@ export function ZoomControls({
         <ZoomInIcon aria-hidden="true" />
       </Button>
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
         aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
         onClick={viewport.toggleFullscreen}
