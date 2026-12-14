@@ -36,6 +36,7 @@ Read these when the task needs them; they are not imported.
 
 - Vercel deployment, preview URLs, and which env vars to set for Production and Preview: `docs/deployment.md`
 - The automatic CI code review (secrets, permissions, trust boundary, evidence, verification): `docs/claude/ci-code-review.md`
+- Secret scanning with Gitleaks (setup for each partner and worktrees, blocked commits, false positives, upgrades): `docs/secret-scanning.md`
 - Read-only access to the local dev database through the `unfade-db` MCP server (setup, tools, limits): `docs/claude/mcp-postgres.md`
 - Browser checks at 375px, light and dark mode (Playwright MCP server): `docs/claude/mcp-playwright.md`
 - Context management for long sessions: `docs/claude/context-management.md`
@@ -102,14 +103,14 @@ Every change that handles input, identity, data, or outbound requests is checked
 - **A02 Cryptography:** bcryptjs cost 12 for passwords; HS256 JWTs with a pinned algorithm and an audience; `httpOnly` cookies. Never roll your own crypto.
 - **A03 Injection:** Drizzle queries only, never `sql.raw` with values; Zod at every boundary; no raw HTML from user input.
 - **A04 Insecure design:** rate-limit anything that costs money or guesses passwords; re-check uploads after they land.
-- **A05 Misconfiguration:** secrets only in `server-only` modules; test-only code refuses production and Vercel.
+- **A05 Misconfiguration:** secrets only in `server-only` modules and never committed (Gitleaks pre-commit hook and CI); test-only code refuses production and Vercel.
 - **A06 Components:** no new dependency without approval; keep the `dependency-audit` gates green.
 - **A07 Authentication:** generic login errors, login rate limit, sessions that expire.
 - **A08 Integrity:** pinned actions and lockfile installs; reviewers and CI rules can't be changed by the PR they review.
 - **A09 Logging:** log with `logError` (names and codes only), never personal data.
 - **A10 SSRF:** fetch only allowlisted provider hosts and paths.
 
-Which protections exist, where, and which gaps remain (for example, no CSP or security headers, no rate limit on signup, no pre-commit secret scan) are in `docs/claude/security.md`. Don't claim a protection that isn't listed there as implemented.
+Which protections exist, where, and which gaps remain (for example, no CSP or security headers, no rate limit on signup, no server-side session revocation) are in `docs/claude/security.md`. Don't claim a protection that isn't listed there as implemented.
 
 ## Agent delegation
 
