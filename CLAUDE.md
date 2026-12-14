@@ -4,23 +4,43 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # Unfade: Photo Restoration App
 
-Web app where users upload old or damaged photos, restore them with an AI restoration API, compare before and after, and download the result. Account users also keep a history of past restorations. The PRD decides _what_ to build; this file decides _how_.
+Web app where users upload old or damaged photos, restore them with an AI restoration API, compare before and after, and download the result. Account users also keep a history of past restorations. The PRD decides _what_ to build; this file and the guidance it imports decide _how_. Stack: Next.js App Router, TypeScript, Postgres with Drizzle, Vercel Blob, deployed on Vercel.
 
-## Project references
+## Imported guidance
 
-Product requirements (imported so they are always in context):
+These files are loaded with this one, so they are always in context:
+
+- Product requirements: scope and non-goals (§3, §4), user stories (§6), functional requirements and acceptance criteria (§7), non-functional requirements (§8)
 
 @docs/PRD.md
 
-- Scope and exclusions: PRD §3 Goals, §4 Non-goals
-- What to build: PRD §6 User stories, §7 Functional requirements and acceptance criteria
-- Quality bars: PRD §8 Non-functional requirements
-- How the `/init` baseline was turned into this file: `docs/claude/init-iteration.md`
-- Context management for long sessions: `docs/claude/context-management.md`
+- Technology stack and architecture decisions 1–8 (code comments cite them as "CLAUDE.md decision N")
+
+@docs/claude/architecture.md
+
+- Testing strategy: test-first, unit, provider fixtures, PGlite integration tests, offline e2e, coverage
+
+@docs/claude/testing.md
+
+- Security: OWASP Top 10 risks for Unfade, implemented protections, and known gaps
+
+@docs/claude/security.md
+
+- Agents: delegation matrix and rules, Writer/Reviewer loop, C.L.E.A.R. reviews, security audits, dependency scanning, Semgrep SAST
+
+@docs/claude/multi-agent-workflow.md
+
+## Operational guides and logs
+
+Read these when the task needs them; they are not imported.
+
+- Vercel deployment, preview URLs, and which env vars to set for Production and Preview: `docs/deployment.md`
+- The automatic CI code review (secrets, permissions, trust boundary, evidence, verification): `docs/claude/ci-code-review.md`
 - Read-only access to the local dev database through the `unfade-db` MCP server (setup, tools, limits): `docs/claude/mcp-postgres.md`
 - Browser checks at 375px, light and dark mode (Playwright MCP server): `docs/claude/mcp-playwright.md`
-- Vercel deployment, preview URLs, and which env vars to set for Production and Preview: `docs/deployment.md`
-- Subagents, the Writer/Reviewer loop, C.L.E.A.R. reviews, security audits, and Semgrep SAST: `docs/claude/multi-agent-workflow.md` (rules in "Agent delegation" below)
+- Context management for long sessions: `docs/claude/context-management.md`
+- How the `/init` baseline was turned into this file: `docs/claude/init-iteration.md`
+- How the project skills were built and tested: `docs/claude/skills-iteration.md`
 
 ## Project status
 
@@ -51,32 +71,14 @@ npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && n
 python3 -I .github/scripts/review-evidence.py --repo weiyiships/unfade <pr>...   # Writer/Reviewer evidence from GitHub
 ```
 
-Definition of done for any task: `npm run lint && npm run format:check && npm run typecheck && npm test` passes.
+## Definition of done
 
-## Technology stack
+A task is done only when all of these hold on its head commit:
 
-- **Framework:** Next.js 15+ App Router, React 19, TypeScript (`strict: true`)
-- **UI:** Tailwind CSS 4 + shadcn/ui + lucide-react
-- **AI restoration:** open-source models behind one provider interface: Replicate (default), Gemini, or `selfhosted` (the FastAPI restorer in `local-restorer/`). Replicate is the code default, but production uses `selfhosted`, run for free on a team member's computer behind a Cloudflare quick tunnel (`local-restorer/serve-public.sh`; see `docs/deployment.md`).
-- **Image storage:** Vercel Blob, private access
-- **Image conversion:** `sharp`, server-side, for PNG/JPEG downloads only (`src/lib/images/convert-image.ts`). A download already in the requested format is sent byte for byte unless a JPEG quality is asked for (export dialog, #74); conversions never resize.
-- **Database:** Postgres (Neon via Vercel Marketplace) with Drizzle ORM and drizzle-kit migrations
-- **Validation & auth:** Zod, `jose` (JWT cookies), bcryptjs (cost 12)
-- **Testing:** Vitest + React Testing Library, Playwright
-- **Deploy & CI:** Vercel, GitHub Actions
-
-## Architecture decisions
-
-These follow from the PRD and from platform limits. Change one only by updating this file in the same PR.
-
-1. **Layering:** UI (`src/app`, `src/components`) → route handlers and server actions → `src/lib/*`. Business rules live only in pure functions in `src/lib/domain` (option ordering, job status transitions, upload validation rules). `src/lib/domain` imports nothing from Next.js, the database, or providers.
-2. **Restoration provider adapter:** `src/lib/restoration/` defines a `RestorationProvider` interface (`start(job) → providerJobId`, `getStatus(providerJobId)`, `fetchOutput(outputUrl)`). `fetchOutput` downloads a finished result, because output URLs can need the provider's credentials. `selfhosted`, Replicate, Gemini, and a `FakeProvider` implement it, and `RESTORATION_PROVIDER` picks one. Providers are stateless: everything needed to poll lives in the provider job id, because any request or function instance may poll. When a provider runs one model per step (Replicate), `getStatus` starts the next step after the previous one succeeds and returns `{ status: "processing", providerJobId }` with a new id, which the caller stores. Because that call can start a paid prediction and providers may lack idempotency keys, only one request at a time may call `getStatus` for a job: the poll handler first claims the row with a short lease (a conditional update on `restorations.polling_until`, in `src/lib/restoration-jobs/`), and requests that don't get the lease just return the stored status. Each row records its `provider`, so a job is always polled by the adapter that started it. Code outside this folder never imports a provider SDK. Replicate is the default; the Gemini evaluation (#7, PRD milestone 4) can switch it without changes outside this folder.
-3. **Direct-to-Blob uploads:** uploads go from the browser straight to Vercel Blob with client upload tokens. Vercel Functions cap request bodies at 4.5 MB and the PRD allows 10 MB photos, so image bytes never pass through a function. The token route (`POST /api/uploads`) enforces type (JPEG, PNG, WebP) and size (10 MB) and starts the visitor session. The browser uploads to `originals/<random uuid>.<ext>`: that unguessable pathname is the only link between a blob and its uploader, so no file names or other folders are allowed. Then `POST /api/photos` re-checks the stored blob's size and declared type, and, because Blob keeps whatever type the uploader declared, checks that the file's first bytes are that type (`detectImageType`). Only then does it create the `photo` row. `photos.original_url` is unique, so an upload becomes at most one photo. There is no `onUploadCompleted` webhook: it can't reach localhost and may arrive after the browser needs the photo id. The one exception to "no image bytes through a function" is the e2e-only `PUT /api/test/blob` (`src/lib/storage/fake-blob-api.ts`), which stands in for Blob's upload API when e2e sets `NEXT_PUBLIC_VERCEL_BLOB_API_URL`; it is a 404 unless `IMAGE_STORE=fake` outside production and Vercel.
-4. **Async jobs + polling:** "Restore" creates a `restoration` row (`queued`) and starts the provider job. The client polls `GET /api/restorations/:id` every 2 to 3 seconds. That handler checks the provider, then moves the row through `queued → processing → succeeded | failed`. All transitions go through one `src/lib/domain` function. No WebSockets or queues in v1.
-5. **Copy results into our storage:** provider output URLs are temporary. On success, copy the result into our private Blob store, save that URL, and never return a provider URL to the client.
-6. **Fixed option pipeline:** combined options always run in the order restore → faces → colorize → upscale (PRD FR-3). Upscaling runs last so the slower models work on the smaller image.
-7. **Private images:** images are served only through a route that checks ownership. Account users are identified by the auth JWT (`unfade_session`, HS256 with audience `unfade:user`, 7 days); when both cookies are valid, the user wins over the visitor. Visitors get an anonymous signed session cookie that owns their uploads for 24 hours (`unfade_visitor`, an HS256 JWT renewed on each upload; `photos.visitor_session_id` records the owner, and exactly one of `user_id` and `visitor_session_id` is set). Ownership is checked in the query itself (`src/lib/db/ownership.ts`), and every miss is the same 404. Image routes read through the `ImageStore` interface in `src/lib/storage/`, so stored URLs never leave the server. A daily Vercel Cron job (`GET /api/cron/cleanup-visitors`, which requires `Authorization: Bearer <CRON_SECRET>`) deletes visitor photos older than 24 hours from both Blob and Postgres, blobs first so an interrupted run is finished by the next one. It also deletes `originals/` and `results/` blobs older than 24 hours that no row points to. Account photos are excluded in every query (`user_id IS NULL`). Deleting a restoration (`DELETE /api/restorations/:id`, #17) removes its row and result blob, and also the photo and its original once no other restoration of that photo is queued, processing, or succeeded. There, rows go before blobs: if a blob delete fails, nothing points to the blob any more, so the cron removes it as a leftover and no entry is left with missing images.
-8. **Secrets stay server-side:** provider, Blob, and DB credentials are read only in modules that start with `import "server-only"`. One exception: `drizzle.config.ts` runs in drizzle-kit, outside Next.js, so `src/lib/db/drizzle-env.ts` and `src/lib/db/db-env.ts` read `DATABASE_URL` without it. They only parse the env object they are given, and only `drizzle.config.ts`, `client.ts`, and each other import them.
+1. **Code checks:** `npm run lint && npm run format:check && npm run typecheck && npm test` passes (plus `npm run db:check` if the schema or migrations changed, and `npm run test:e2e` if a user flow changed).
+2. **Security checklist:** every applicable item in the PR template's "Security checklist" is ticked, and every other item is marked N/A with a reason.
+3. **Required security scans pass:** Semgrep SAST (no new ERROR findings) and the `dependency-audit` job (npm audit gates and registry signatures). `security-auditor` triages new Semgrep findings.
+4. **No unresolved blocking security findings:** every HIGH or MEDIUM `SEC-n` finding is fixed and re-audited, or the team records in the PR that it accepts the risk. When the delegation matrix requires a `security-auditor` audit, its latest round is linked in the PR.
 
 ## Coding conventions
 
@@ -89,52 +91,26 @@ These follow from the PRD and from platform limits. Change one only by updating 
 - UI is mobile-first at 375px, built from shadcn/ui components (`src/components/ui/`, `radix-nova` style, neutral tokens in `globals.css`; add more with `npx shadcn@latest add <name>`). Use the theme tokens (`bg-background`, `text-muted-foreground`, `bg-primary`, ...), never raw colors. Dark mode follows `prefers-color-scheme`, not a `.dark` class. Local changes to the generated components: controls keep a 44px minimum (`min-h-11`), light `--muted-foreground` and `--destructive` are darker than shadcn's to pass WCAG AA, and `DecorativeSpinner` adds no extra status region.
 - Git: branch `<type>/<issue>-<description>` off `main`; Conventional Commits ending in the issue number, e.g. `feat(restoration): add replicate provider (#12)`.
 
-## Testing strategy
+## OWASP Top 10 awareness
 
-- **Test-driven:** write the failing test first (red → green → refactor). A feature isn't done without tests.
-- **Unit (Vitest):** colocated `*.test.ts(x)`. Cover `src/lib/domain` (option ordering, status transitions, file validation), Zod schemas, auth helpers, and components such as the comparison slider.
-- **Provider adapters:** test against recorded or hand-written HTTP fixtures. **Tests never call a real AI provider.** Real calls cost money and are slow and nondeterministic.
-- **Database and integration:** tests that touch Postgres use `setupTestDb()` from `src/lib/db/test-db.ts`. It runs PGlite (in-memory Postgres) with every committed migration applied, so constraints are tested against real Postgres with no network or `DATABASE_URL`. Route handler tests do the same, with `FakeProvider` and a stubbed Blob client. Assert database errors with `pgErrorCode()` and the `PG` codes in `src/lib/db/pg-error.ts`.
-- **End-to-end (Playwright):** at 375px with `RESTORATION_PROVIDER=fake`, cover upload → restore → compare → download, signup and login → history → delete, and the error and retry paths. Include axe accessibility checks. The e2e servers run fully offline (`playwright.config.ts`, #20): `DATABASE_DRIVER=pglite` gives the dev server an in-memory database with every migration applied (`src/lib/db/test-driver.ts`, started by `src/instrumentation.ts`, refused in production and on Vercel), uploads go to the fake Blob API above, and a second server sets `FAKE_PROVIDER_FAIL_EVERY_FIRST=1` so the provider-failure spec sees a real failure, then a successful retry. Each test sends its own `x-vercel-forwarded-for`, so rate-limit buckets aren't shared. In `next dev` each route is its own bundle, so anything shared across requests in tests (the fake store, the test database) lives on `globalThis`.
-- **Coverage:** 70% overall in CI; aim for 95% on `src/lib/domain`.
-- **Fixtures:** small sample photos in `tests/fixtures/` (under 200 KB each, no real people's family photos).
-- Never skip, delete, or weaken a test to make CI pass.
+Every change that handles input, identity, data, or outbound requests is checked against the OWASP Top 10 (2021). The short version for Unfade:
+
+- **A01 Access control:** check ownership in the query (`src/lib/db/ownership.ts`), return the same 404 for every miss, and serve images only through owner-checked routes.
+- **A02 Cryptography:** bcryptjs cost 12 for passwords; HS256 JWTs with a pinned algorithm and an audience; `httpOnly` cookies. Never roll your own crypto.
+- **A03 Injection:** Drizzle queries only, never `sql.raw` with values; Zod at every boundary; no raw HTML from user input.
+- **A04 Insecure design:** rate-limit anything that costs money or guesses passwords; re-check uploads after they land.
+- **A05 Misconfiguration:** secrets only in `server-only` modules; test-only code refuses production and Vercel.
+- **A06 Components:** no new dependency without approval; keep the `dependency-audit` gates green.
+- **A07 Authentication:** generic login errors, login rate limit, sessions that expire.
+- **A08 Integrity:** pinned actions and lockfile installs; reviewers and CI rules can't be changed by the PR they review.
+- **A09 Logging:** log with `logError` (names and codes only), never personal data.
+- **A10 SSRF:** fetch only allowlisted provider hosts and paths.
+
+Which protections exist, where, and which gaps remain (for example, no CSP or security headers, no rate limit on signup, no pre-commit secret scan) are in `docs/claude/security.md`. Don't claim a protection that isn't listed there as implemented.
 
 ## Agent delegation
 
-Subagents live in `.claude/agents/`. The procedure, the enforcement hooks, and the sources (course C.L.E.A.R. and Writer/Reviewer material, VoltAgent originals) are in `docs/claude/multi-agent-workflow.md`.
-
-**Roles.** The main session orchestrates: it picks agents, relays findings, and does outward-facing steps (push, `gh pr create`) only with the user's OK. **Writers** (`backend-developer`, `frontend-developer`, `debugger`, `test-automator`, `performance-engineer`) change code and commit locally. **Reviewers** (`code-reviewer`, `security-auditor`, `architect-reviewer`, `penetration-tester`) are read-only and post findings as PR comments. `ui-designer` is a read-only advisor whose spec goes to the Writer.
-
-**Which agents, by task.** One Writer per task. Add an optional agent only when its trigger applies.
-
-| Task                                                                   | Writer (mandatory)                                                                            | Mandatory reviewers                                                                                    | Optional, only when triggered                                       |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| API route, server action, `src/lib`, provider, cron, `local-restorer/` | `backend-developer`                                                                           | `code-reviewer`; `security-auditor` if it touches a security area below                                | `architect-reviewer` (architecture trigger)                         |
-| UI: page, component, client hook, styling, UI e2e                      | `frontend-developer`                                                                          | `code-reviewer`; `security-auditor` if it touches a security area below                                | `ui-designer` before a new screen, interaction pattern, or redesign |
-| Full-stack feature                                                     | `backend-developer` for the API first, then `frontend-developer` (one at a time, same branch) | `code-reviewer`; `security-auditor` if it touches a security area below                                | `ui-designer`, `architect-reviewer`                                 |
-| Bug with unknown cause, failing CI                                     | `debugger`                                                                                    | `code-reviewer`; `security-auditor` if the bug is in a security area                                   |                                                                     |
-| Schema or migration change                                             | `backend-developer`                                                                           | `code-reviewer`, `architect-reviewer`, `security-auditor` if ownership or personal data columns change | `performance-engineer` for index or query-plan work                 |
-| Tests only                                                             | `test-automator`                                                                              | `code-reviewer`                                                                                        |                                                                     |
-| Measured performance task                                              | `performance-engineer`                                                                        | `code-reviewer`                                                                                        | `architect-reviewer` if a cache, queue, or service is proposed      |
-| New dependency or external service (after the user approves it)        | the task's Writer                                                                             | `code-reviewer`, `security-auditor`, `architect-reviewer`                                              |                                                                     |
-| Security fix                                                           | the Writer for that layer                                                                     | `code-reviewer`, `security-auditor`                                                                    | `penetration-tester` (below)                                        |
-| Docs only, no code                                                     | none (main session)                                                                           | none                                                                                                   | `code-reviewer` on request                                          |
-
-- **Security areas** (`security-auditor` is mandatory): authentication, sessions and cookies, authorization and ownership queries, input validation or Zod schemas at a boundary, API routes, uploads and Blob storage, secrets and env, rate limits, cron or test-only routes, the provider adapter, dependencies, `.github/workflows`.
-- **Architecture trigger** (`architect-reviewer`): a change to an architecture decision above, the provider interface, the upload, storage, or ownership design, `src/lib` layering, or a new runtime dependency or service.
-- **`penetration-tester`**: only when `security-auditor` recommends it for a HIGH or MEDIUM finding **and** the user authorizes it in the session. Only against the orchestrator's offline local server (PGlite, fake store, fake provider). Never against a deployment, preview, tunnel, provider, or third party.
-
-**Rules.**
-
-- The Reviewer runs in its own context on the pushed PR, reads the diff with `gh pr diff`, and posts a C.L.E.A.R. review (Context, Logic, Evidence, Architecture, Risk; course Week 11 definition) as a PR comment, round by round. **This runs automatically**: `.github/workflows/claude-review.yml` runs `code-reviewer` on every non-draft PR open, push, or ready-for-review, with read-only tools, and a separate job posts the comment and a Writer/Reviewer evidence record (`docs/claude/ci-code-review.md`). Delegate to `code-reviewer` locally only when CI can't run it (for example, no secret is configured), and don't do both for the same commit.
-- Reviewers never modify code, commit, approve, or merge. All remediation goes back to a Writer with the exact finding ids (`CR-n`, `SEC-n`, `AR-n`, `PT-n`), and then the Reviewer re-reviews the new SHA. Stop and ask the user if a finding survives two rounds.
-- Writers never push, post to GitHub, add dependencies, or edit `.claude/`, `.github/`, or `.semgrep/`. Hooks enforce this.
-- Don't double up: no second reviewer for the same concern, and no agent for a trivial change the main session can make directly (docs, a one-line config fix). Don't run read-only reviewers before the PR exists, except `architect-reviewer` on a plan.
-- Dependency scanning runs on every PR (`dependency-audit` job in `.github/workflows/ci.yml`): it fails on moderate+ `npm audit` findings in production dependencies, on high+ in any dependency, and on failed registry signatures, and it posts an `npm audit` comment. It never runs `npm audit fix`; upgrades are dependency PRs the team approves.
-- Semgrep CE runs on every PR (`.github/workflows/semgrep.yml`); a new ERROR-severity finding fails the check. `security-auditor` triages new findings; suppress one only with `// nosemgrep: <rule> -- <reason>` after triage.
-- The PR template's AI disclosure is filled from evidence: the AI share from `.github/scripts/ai-contribution.sh` with its method, the tool and models, the Writer and Reviewer identities, links to the audit and SAST comments, and real test results. Never fabricate a result, a percentage, or a human approval. "Human review" stays "Pending" until a team member reviews.
-- A human team member reviews every PR before merge (C.L.E.A.R. step 4).
+The roles, the matrix of which Writer and Reviewers each task needs, the security areas that make `security-auditor` mandatory, and the rules (Reviewers never modify code; Writers never push; never fabricate disclosure results or human approval) are in `docs/claude/multi-agent-workflow.md` "Agent delegation", imported above.
 
 ## Do's
 

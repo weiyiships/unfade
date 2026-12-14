@@ -77,7 +77,7 @@ describe("review job (runs Claude)", () => {
   it("reviews with the base branch's rules and without the project allow list", () => {
     const review = job("review");
     expect(review).toContain(
-      "for path in .claude .github/claude-review CLAUDE.md docs/PRD.md; do",
+      "for path in .claude .github/claude-review CLAUDE.md docs/PRD.md docs/claude; do",
     );
     expect(review).toContain('git checkout "$BASE" -- "$path"');
     expect(review).toContain("rm -f .claude/settings.json");

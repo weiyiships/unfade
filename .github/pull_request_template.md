@@ -15,7 +15,7 @@ Closes #
 <!--
 Fill in every field from evidence. Never fabricate a result, a percentage, or an approval.
 Write "Not run" or "Pending" when something hasn't happened yet, and update the PR when it does.
-Workflow and agent rules: CLAUDE.md "Agent delegation" and docs/claude/multi-agent-workflow.md.
+Workflow and agent rules: docs/claude/multi-agent-workflow.md ("Agent delegation").
 -->
 
 | Field                         | Value                                                                                                                                                                                                                                                                           |
@@ -25,7 +25,7 @@ Workflow and agent rules: CLAUDE.md "Agent delegation" and docs/claude/multi-age
 | **AI tool and model**         | <!-- e.g. Claude Code 2.1.x; orchestrator Claude Opus 5.5 (`claude-opus-5-5`); agents per .claude/agents frontmatter -->                                                                                                                                                        |
 | **Writer agent**              | <!-- one of frontend-developer, backend-developer, debugger, test-automator, performance-engineer; and its model -->                                                                                                                                                            |
 | **Reviewer agent**            | <!-- code-reviewer: posted automatically by the "Claude PR review" workflow (CI, separate context, read-only), or delegated locally if CI can't run; link the round comment(s) -->                                                                                              |
-| **Security audit**            | <!-- security-auditor: link its PR comment and give the counts (HIGH/MEDIUM/LOW), or "Not required: <reason from CLAUDE.md matrix>". penetration-tester: link, or "Not run" -->                                                                                                 |
+| **Security audit**            | <!-- security-auditor: link its PR comment and give the counts (HIGH/MEDIUM/LOW), or "Not required: <reason from the delegation matrix>". penetration-tester: link, or "Not run" -->                                                                                            |
 | **SAST (Semgrep CE)**         | <!-- Link the "Semgrep CE (SAST) results" comment: pass/fail, new findings, total findings -->                                                                                                                                                                                  |
 | **Automated tests**           | <!-- Commands you ran and their real results, e.g. `npm test`: 312 passed; plus the CI run link -->                                                                                                                                                                             |
 | **Human review**              | <!-- "Pending", or "Reviewed by @login on YYYY-MM-DD (C.L.E.A.R. applied)". Only the human reviewer writes the second form. -->                                                                                                                                                 |
@@ -58,6 +58,8 @@ Workflow and agent rules: CLAUDE.md "Agent delegation" and docs/claude/multi-age
 - [ ] `npm run test:e2e` (if a user flow changed)
 - [ ] Semgrep: no new ERROR findings
 - [ ] Dependency audit (`npm audit`) gates pass
+- [ ] No unresolved blocking security findings: every HIGH or MEDIUM `SEC-n` is fixed and re-audited, or the team accepted the risk in this PR
+- [ ] Security checklist below: every item ticked or marked N/A with a reason
 
 ## Security checklist
 
