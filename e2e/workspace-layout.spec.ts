@@ -26,6 +26,30 @@ async function expectNoScrolling(page: Page) {
   expect(overflow).toEqual({ vertical: 0, horizontal: 0 });
 }
 
+/**
+ * The workspace's content box lines up with the header's: its left edge with
+ * the Unfade logo, its right edge with the header's last button.
+ */
+async function expectAlignedWithHeader(page: Page) {
+  const header = page.getByRole("banner");
+  const logo = await header.getByRole("link", { name: "Unfade" }).boundingBox();
+  const lastButton = await header
+    .getByRole("navigation", { name: "Account" })
+    .locator(":scope > *")
+    .last()
+    .boundingBox();
+  const toolbar = await page
+    .getByRole("toolbar", { name: "Image tools" })
+    .boundingBox();
+  const panel = await page.getByRole("complementary").boundingBox();
+  expect(logo && lastButton && toolbar && panel).toBeTruthy();
+  if (!logo || !lastButton || !toolbar || !panel) return;
+  expect(Math.abs(toolbar.x - logo.x)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(panel.x + panel.width - (lastButton.x + lastButton.width)),
+  ).toBeLessThanOrEqual(1);
+}
+
 test.describe("at 1440×900", () => {
   test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false });
 
@@ -55,6 +79,7 @@ test.describe("at 1440×900", () => {
     expect(panelBox.width).toBeLessThanOrEqual(320);
     expect(canvasBox.x + canvasBox.width).toBeLessThanOrEqual(panelBox.x);
     expect(canvasBox.height).toBeGreaterThan(500);
+    await expectAlignedWithHeader(page);
     await expectNoScrolling(page);
     await expectNoAxeViolations(page);
 
@@ -109,6 +134,7 @@ test.describe("at 1440×900", () => {
     await expect(
       page.getByRole("slider", { name: "Compare before and after" }),
     ).toBeAttached();
+    await expectAlignedWithHeader(page);
     await expectNoScrolling(page);
     await expectNoAxeViolations(page);
   });

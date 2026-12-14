@@ -2,6 +2,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { expectNoAxeViolations } from "@/test/axe";
+import { SITE_CONTAINER } from "../site-container";
 import { AdjustmentsSection, AdjustmentsSidebar } from "./adjustments-sidebar";
 import { WORKSPACE_HEIGHT, WorkspaceShell } from "./workspace-shell";
 
@@ -73,6 +74,15 @@ describe("WorkspaceShell (#71)", () => {
     // The canvas area takes the remaining height and can shrink below its content.
     const canvas = container.querySelector('[data-slot="workspace-canvas"]');
     expect(canvas).toHaveClass("lg:flex-1", "lg:min-h-0");
+  });
+
+  it("uses the site's content width and padding, so it lines up with the header", () => {
+    const { container } = setup();
+
+    const shell = container.querySelector('[data-slot="workspace-shell"]');
+    for (const name of SITE_CONTAINER.split(" ")) {
+      expect(shell).toHaveClass(name);
+    }
   });
 
   it("puts the footer after the scrolling body, so the action stays in view", () => {

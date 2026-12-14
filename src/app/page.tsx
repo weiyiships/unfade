@@ -3,6 +3,7 @@ import { HomeFaq } from "@/components/home/home-faq";
 import { HowItWorks } from "@/components/home/how-it-works";
 import { TrustRow } from "@/components/home/trust-row";
 import { PhotoUploader } from "@/components/photo-uploader";
+import { SITE_CONTAINER as CONTAINER } from "@/components/site-container";
 import {
   Card,
   CardContent,
@@ -10,9 +11,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-/** The homepage's one content width, shared with the header and footer. */
-const CONTAINER = "mx-auto w-full max-w-[1200px] px-4";
 
 /** Upload an old photo to restore it (#8, US-1). No account needed. */
 export default function Home() {

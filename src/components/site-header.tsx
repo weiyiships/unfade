@@ -2,6 +2,7 @@ import { ImagesIcon } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { SITE_CONTAINER } from "./site-container";
 import { getOwnerFromCookies } from "@/lib/session/request-owner";
 import { LogoutButton } from "./logout-button";
 
@@ -15,7 +16,9 @@ export async function SiteHeader() {
 
   return (
     <header className="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 w-full border-b backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between gap-2 px-4">
+      <div
+        className={`${SITE_CONTAINER} flex h-14 items-center justify-between gap-2`}
+      >
         <Link
           href="/"
           className="focus-visible:ring-ring/50 flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold outline-none focus-visible:ring-3"

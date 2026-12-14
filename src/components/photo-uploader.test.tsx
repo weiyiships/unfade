@@ -201,6 +201,188 @@ describe("PhotoUploader", () => {
     expect(upload.mock.calls[1][0]).not.toBe(upload.mock.calls[0][0]);
   });
 
+  it("replaces the drop zone with the preview, file details, and actions", async () => {
+    // Held in progress, so the uploading state can be inspected.
+    upload.mockImplementation(() => new Promise(() => undefined));
+    render(<PhotoUploader />);
+
+    await choose(file("Grandma 1952.png", "image/png", 1536 * 1024));
+
+    expect(await screen.findByAltText(/your photo/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("drop-zone")).not.toBeInTheDocument();
+    expect(screen.getByText("Grandma 1952.png")).toBeInTheDocument();
+    expect(screen.getByText(/1\.5 MB/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/replace photo/i)).toHaveAttribute(
+      "type",
+      "file",
+    );
+    expect(
+      screen.getByRole("button", { name: /cancel upload/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: /upload progress/i }),
+    ).toHaveAttribute("aria-valuenow", "0");
+    // Nothing to submit twice while the upload runs.
+    expect(
+      screen.queryByRole("button", { name: /try again/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("cancels an upload in progress without an error and restores the drop zone", async () => {
+    let signal: AbortSignal | undefined;
+    // Like the real client: rejects once its abort signal fires.
+    upload.mockImplementationOnce(
+      (
+        _pathname: string,
+        _body: File,
+        options: { abortSignal?: AbortSignal },
+      ) =>
+        new Promise((_resolve, reject) => {
+          signal = options.abortSignal;
+          signal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }),
+    );
+    const user = userEvent.setup({ applyAccept: false });
+    render(<PhotoUploader />);
+    const photo = file("cancel me.jpg", "image/jpeg");
+
+    await user.upload(picker(), photo);
+    await user.click(
+      await screen.findByRole("button", { name: /cancel upload/i }),
+    );
+
+    expect(signal?.aborted).toBe(true);
+    expect(await screen.findByTestId("drop-zone")).toBeInTheDocument();
+    expect(screen.queryByAltText(/your photo/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/empty/i)).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-1");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+
+    // The same photo can be chosen again straight away.
+    await user.upload(picker(), photo);
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`/photos/${PHOTO_ID}`),
+    );
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls[1][1]).toBe(photo);
+  });
+
+  it("ignores an upload that finishes after it was canceled", async () => {
+    let finish: () => void = () => undefined;
+    // Ignores its abort signal, like a request that was already done.
+    upload.mockImplementationOnce(
+      (pathname: string) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ pathname, url: "https://x/y" });
+        }),
+    );
+    const user = userEvent.setup({ applyAccept: false });
+    render(<PhotoUploader />);
+
+    await user.upload(picker(), file("late.jpg", "image/jpeg"));
+    await user.click(
+      await screen.findByRole("button", { name: /cancel upload/i }),
+    );
+    finish();
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByTestId("drop-zone")).toBeInTheDocument();
+    expect(screen.queryByAltText(/your photo/i)).not.toBeInTheDocument();
+  });
+
+  it("drops a save that answers after the upload was canceled", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const user = userEvent.setup({ applyAccept: false });
+    render(<PhotoUploader />);
+
+    await user.upload(picker(), file("slow save.jpg", "image/jpeg"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls[0];
+    await user.click(screen.getByRole("button", { name: /cancel upload/i }));
+    expect(init.signal.aborted).toBe(true);
+    answer(Response.json({ photo: { id: PHOTO_ID } }, { status: 201 }));
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByTestId("drop-zone")).toBeInTheDocument();
+  });
+
+  it("replacing the photo mid-upload cancels the first upload", async () => {
+    let firstSignal: AbortSignal | undefined;
+    upload.mockImplementationOnce(
+      (
+        _pathname: string,
+        _body: File,
+        options: { abortSignal?: AbortSignal },
+      ) =>
+        new Promise((_resolve, reject) => {
+          firstSignal = options.abortSignal;
+          firstSignal?.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        }),
+    );
+    const user = userEvent.setup({ applyAccept: false });
+    render(<PhotoUploader />);
+    const second = file("second.jpg", "image/jpeg");
+
+    await user.upload(picker(), file("first.jpg", "image/jpeg"));
+    await user.upload(await screen.findByLabelText(/replace photo/i), second);
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`/photos/${PHOTO_ID}`),
+    );
+    expect(firstSignal?.aborted).toBe(true);
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls[1][1]).toBe(second);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the photo after a failed upload and can remove it", async () => {
+    upload.mockRejectedValueOnce(new Error("network down"));
+    const user = userEvent.setup({ applyAccept: false });
+    render(<PhotoUploader />);
+
+    await user.upload(picker(), file("kept.jpg", "image/jpeg"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /upload didn't finish/i,
+    );
+    expect(screen.getByAltText(/your photo/i)).toBeInTheDocument();
+    expect(screen.getByText("kept.jpg")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /remove photo/i }));
+
+    expect(screen.getByTestId("drop-zone")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByAltText(/your photo/i)).not.toBeInTheDocument();
+  });
+
+  it("clears an old error when a new photo is chosen", async () => {
+    upload.mockImplementation(() => new Promise(() => undefined));
+    const user = userEvent.setup({ applyAccept: false });
+    render(<PhotoUploader />);
+
+    await user.upload(picker(), file("party.gif", "image/gif"));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await user.upload(picker(), file("good.jpg", "image/jpeg"));
+
+    expect(await screen.findByAltText(/your photo/i)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows the server's message when saving the photo fails", async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json(
