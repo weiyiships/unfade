@@ -49,6 +49,9 @@ semgrep --test --metrics=off .semgrep/rules                # test the project Se
 bash .claude/hooks/tests/agent-bash-guard.test.sh          # test the agent permission hooks
 npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && npm audit signatures   # dependency gates, as in CI
 python3 -I .github/scripts/review-evidence.py --repo weiyiships/unfade <pr>...   # Writer/Reviewer evidence from GitHub
+brew install gitleaks && npm run hooks:install             # once per clone (all worktrees): Gitleaks pre-commit secret scan (docs/secret-scanning.md)
+bash .githooks/tests/pre-commit.test.sh                    # test the pre-commit hook (synthetic secrets in a temp repo)
+gitleaks git --redact --config .gitleaks.toml .            # full-history secret scan
 ```
 
 Definition of done for any task: `npm run lint && npm run format:check && npm run typecheck && npm test` passes.

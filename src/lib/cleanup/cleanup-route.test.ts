@@ -12,7 +12,7 @@ const testDb = setupTestDb();
 
 vi.mock("@/lib/db/client", () => ({ getDb: () => testDb() }));
 
-const SECRET = "cronRouteSecret0123456789";
+const SECRET = "cronRouteSecret0123456789"; // gitleaks:allow -- test value, not a credential
 const URL_PATH = "http://localhost/api/cron/cleanup-visitors";
 
 beforeEach(() => {

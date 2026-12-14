@@ -126,6 +126,7 @@ case "$profile" in
       *"gh api"*"--method"*|*"gh api"*" -X"*|*"gh api"*" -f "*|*"gh api"*" -F "*|*"gh api"*"--input"*) deny "writers only read from the GitHub API." ;;
       *"npm install"*|*"npm i "*|*"npm uninstall"*|*"npx shadcn"*) deny "ask the user before adding or removing a dependency (CLAUDE.md Do's); report it to the orchestrator." ;;
       *"git commit"*"--no-verify"*|*"git commit"*"-n "*) deny "don't skip commit hooks." ;;
+      *[cC][oO][rR][eE].[hH][oO][oO][kK][sS][pP][aA][tT][hH]*|*".githooks"*|*".gitleaks"*) deny "writers may not change or bypass the secret scan (pre-commit hook, Gitleaks config)." ;;
       *"git switch main"*|*"git checkout main"*) deny "work on the feature branch; never commit to main." ;;
       *".claude/agents"*|*".claude/hooks"*|*".github/workflows"*|*".semgrep"*) deny "writers may not change the agent, hook, CI, or SAST configuration." ;;
     esac

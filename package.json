@@ -19,7 +19,8 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:check": "drizzle-kit check"
+    "db:check": "drizzle-kit check",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",

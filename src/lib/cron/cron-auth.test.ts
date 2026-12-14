@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkCronAuth } from "./cron-auth";
 
-const SECRET = "cronSecret0123456789abcdef";
+const SECRET = "cronSecret0123456789abcdef"; // gitleaks:allow -- test value, not a credential
 const env = { CRON_SECRET: SECRET };
 
 describe("checkCronAuth", () => {
