@@ -1,0 +1,54 @@
+# Dependabot version and security updates (#44). Pairs with the
+# dependency-audit job in ci.yml: the audit finds vulnerable versions,
+# Dependabot opens the upgrade PRs. Every Dependabot PR goes through the same
+# CI, Semgrep, dependency audit, and human review as any other PR (CLAUDE.md:
+# new or upgraded dependencies need the team's approval).
+# Security updates also need "Dependabot security updates" enabled in the
+# repo settings (admin): Settings → Code security.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+    groups:
+      # One PR per week for patch and minor updates of dev tooling; production
+      # and major updates stay separate so each can be reviewed on its own.
+      dev-minor-and-patch:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  # Keeps the SHA-pinned actions in .github/workflows current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Python restorer (local-restorer/requirements.txt).
+  - package-ecosystem: pip
+    directory: /local-restorer
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(deps)
+    # Pinned together on purpose (requirements.txt): basicsr 1.4.2 needs
+    # torchvision 0.16's functional_tensor. Ignore rules skip version updates
+    # only; security updates for these still arrive.
+    ignore:
+      - dependency-name: torch
+      - dependency-name: torchvision
+      - dependency-name: basicsr
+      - dependency-name: numpy

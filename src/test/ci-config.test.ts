@@ -162,3 +162,17 @@ describe("Dependency audit (#44)", () => {
     expect(job()).not.toContain("npm audit fix");
   });
 });
+
+describe("Dependabot (#44)", () => {
+  const config = () => read(".github/dependabot.yml");
+
+  it("updates npm packages, GitHub Actions, and the Python restorer", () => {
+    for (const ecosystem of ["npm", "github-actions", "pip"]) {
+      expect(config()).toContain(`package-ecosystem: ${ecosystem}`);
+    }
+  });
+
+  it("caps how many update PRs are open at once", () => {
+    expect(config().match(/open-pull-requests-limit: \d+/g)).toHaveLength(3);
+  });
+});

@@ -96,6 +96,14 @@ The `dependency-audit` job in `.github/workflows/ci.yml` runs on every pull requ
 
 All advisories, including the ones below the gates, go to the job summary, to an `npm audit` PR comment that is updated in place, and to a 30-day artifact. The job never runs `npm audit fix`; a fix is a dependency PR the team approves (CLAUDE.md Do's), reviewed by `security-auditor`. Check the suggested fix version: npm can propose a major _downgrade_. For example, on 2026-12-14 it proposed `drizzle-kit@0.18.1` for the moderate `esbuild` advisory in dev dependencies.
 
+**Dependabot** (`.github/dependabot.yml`) opens the upgrade PRs:
+
+- npm weekly, with dev minor and patch updates grouped
+- GitHub Actions weekly, which keeps the SHA pins current
+- `local-restorer/` pip monthly, ignoring the deliberately pinned `torch`, `torchvision`, `basicsr`, and `numpy`
+
+Each Dependabot PR runs the same CI, dependency audit, and Semgrep, and needs a human review. Security updates, as opposed to version updates, also need "Dependabot security updates" turned on in the repo settings (an admin task). The AI review skips Dependabot PRs unless the API key is also added as a _Dependabot_ secret, because Dependabot PRs don't receive Actions secrets.
+
 ## SAST: Semgrep Community Edition
 
 - **Local**: `brew install semgrep` (or `python -m pip install semgrep==1.189.0`), then `.github/scripts/semgrep-scan.sh --baseline origin/main`. Rule tests: `semgrep --test --metrics=off .semgrep/rules`.
