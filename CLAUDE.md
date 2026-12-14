@@ -20,6 +20,7 @@ Product requirements (imported so they are always in context):
 - Read-only access to the local dev database through the `unfade-db` MCP server (setup, tools, limits): `docs/claude/mcp-postgres.md`
 - Browser checks at 375px, light and dark mode (Playwright MCP server): `docs/claude/mcp-playwright.md`
 - Vercel deployment, preview URLs, and which env vars to set for Production and Preview: `docs/deployment.md`
+- Subagents, the Writer/Reviewer loop, C.L.E.A.R. reviews, security audits, and Semgrep SAST: `docs/claude/multi-agent-workflow.md` (rules in "Agent delegation" below)
 
 ## Project status
 
@@ -42,6 +43,10 @@ npx playwright install chromium                             # once, before the f
 npm run db:generate    # drizzle-kit generate (new migration from schema)
 npm run db:migrate     # apply migrations to DATABASE_URL
 npm run db:check       # fail if schema.ts and drizzle/ migrations disagree (runs in CI)
+.github/scripts/semgrep-scan.sh --baseline origin/main     # Semgrep CE SAST, as in CI (needs semgrep installed)
+semgrep --test --metrics=off .semgrep/rules                # test the project Semgrep rules
+.github/scripts/ai-contribution.sh origin/main HEAD        # AI share estimate for the PR template
+bash .claude/hooks/tests/agent-bash-guard.test.sh          # test the agent permission hooks
 ```
 
 Definition of done for any task: `npm run lint && npm run format:check && npm run typecheck && npm test` passes.
@@ -92,6 +97,41 @@ These follow from the PRD and from platform limits. Change one only by updating 
 - **Coverage:** 70% overall in CI; aim for 95% on `src/lib/domain`.
 - **Fixtures:** small sample photos in `tests/fixtures/` (under 200 KB each, no real people's family photos).
 - Never skip, delete, or weaken a test to make CI pass.
+
+## Agent delegation
+
+Subagents live in `.claude/agents/`. The procedure, the enforcement hooks, and the sources (course C.L.E.A.R. and Writer/Reviewer material, VoltAgent originals) are in `docs/claude/multi-agent-workflow.md`.
+
+**Roles.** The main session orchestrates: it picks agents, relays findings, and does outward-facing steps (push, `gh pr create`) only with the user's OK. **Writers** (`backend-developer`, `frontend-developer`, `debugger`, `test-automator`, `performance-engineer`) change code and commit locally. **Reviewers** (`code-reviewer`, `security-auditor`, `architect-reviewer`, `penetration-tester`) are read-only and post findings as PR comments. `ui-designer` is a read-only advisor whose spec goes to the Writer.
+
+**Which agents, by task.** One Writer per task. Add an optional agent only when its trigger applies.
+
+| Task                                                                   | Writer (mandatory)                                                                            | Mandatory reviewers                                                                                    | Optional, only when triggered                                       |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| API route, server action, `src/lib`, provider, cron, `local-restorer/` | `backend-developer`                                                                           | `code-reviewer`; `security-auditor` if it touches a security area below                                | `architect-reviewer` (architecture trigger)                         |
+| UI: page, component, client hook, styling, UI e2e                      | `frontend-developer`                                                                          | `code-reviewer`; `security-auditor` if it touches a security area below                                | `ui-designer` before a new screen, interaction pattern, or redesign |
+| Full-stack feature                                                     | `backend-developer` for the API first, then `frontend-developer` (one at a time, same branch) | `code-reviewer`; `security-auditor` if it touches a security area below                                | `ui-designer`, `architect-reviewer`                                 |
+| Bug with unknown cause, failing CI                                     | `debugger`                                                                                    | `code-reviewer`; `security-auditor` if the bug is in a security area                                   |                                                                     |
+| Schema or migration change                                             | `backend-developer`                                                                           | `code-reviewer`, `architect-reviewer`, `security-auditor` if ownership or personal data columns change | `performance-engineer` for index or query-plan work                 |
+| Tests only                                                             | `test-automator`                                                                              | `code-reviewer`                                                                                        |                                                                     |
+| Measured performance task                                              | `performance-engineer`                                                                        | `code-reviewer`                                                                                        | `architect-reviewer` if a cache, queue, or service is proposed      |
+| New dependency or external service (after the user approves it)        | the task's Writer                                                                             | `code-reviewer`, `security-auditor`, `architect-reviewer`                                              |                                                                     |
+| Security fix                                                           | the Writer for that layer                                                                     | `code-reviewer`, `security-auditor`                                                                    | `penetration-tester` (below)                                        |
+| Docs only, no code                                                     | none (main session)                                                                           | none                                                                                                   | `code-reviewer` on request                                          |
+
+- **Security areas** (`security-auditor` is mandatory): authentication, sessions and cookies, authorization and ownership queries, input validation or Zod schemas at a boundary, API routes, uploads and Blob storage, secrets and env, rate limits, cron or test-only routes, the provider adapter, dependencies, `.github/workflows`.
+- **Architecture trigger** (`architect-reviewer`): a change to an architecture decision above, the provider interface, the upload, storage, or ownership design, `src/lib` layering, or a new runtime dependency or service.
+- **`penetration-tester`**: only when `security-auditor` recommends it for a HIGH or MEDIUM finding **and** the user authorizes it in the session. Only against the orchestrator's offline local server (PGlite, fake store, fake provider). Never against a deployment, preview, tunnel, provider, or third party.
+
+**Rules.**
+
+- The Reviewer runs in its own subagent context on the pushed PR, reads the diff with `gh pr diff`, and posts a C.L.E.A.R. review (Context, Logic, Evidence, Architecture, Risk; course Week 11 definition) as a PR comment, round by round.
+- Reviewers never modify code, commit, approve, or merge. All remediation goes back to a Writer with the exact finding ids (`CR-n`, `SEC-n`, `AR-n`, `PT-n`), and then the Reviewer re-reviews the new SHA. Stop and ask the user if a finding survives two rounds.
+- Writers never push, post to GitHub, add dependencies, or edit `.claude/`, `.github/`, or `.semgrep/`. Hooks enforce this.
+- Don't double up: no second reviewer for the same concern, and no agent for a trivial change the main session can make directly (docs, a one-line config fix). Don't run read-only reviewers before the PR exists, except `architect-reviewer` on a plan.
+- Semgrep CE runs on every PR (`.github/workflows/semgrep.yml`); a new ERROR-severity finding fails the check. `security-auditor` triages new findings; suppress one only with `// nosemgrep: <rule> -- <reason>` after triage.
+- The PR template's AI disclosure is filled from evidence: the AI share from `.github/scripts/ai-contribution.sh` with its method, the tool and models, the Writer and Reviewer identities, links to the audit and SAST comments, and real test results. Never fabricate a result, a percentage, or a human approval. "Human review" stays "Pending" until a team member reviews.
+- A human team member reviews every PR before merge (C.L.E.A.R. step 4).
 
 ## Do's
 

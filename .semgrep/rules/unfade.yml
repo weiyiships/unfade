@@ -1,0 +1,133 @@
+# Project-specific Semgrep CE rules for Unfade. Each rule encodes a security
+# or privacy rule from CLAUDE.md. Registry rulesets (OWASP, secrets, React,
+# Next.js, ...) are added in .github/workflows/semgrep.yml.
+# Test: semgrep --test --metrics=off .semgrep/rules
+rules:
+  - id: unfade-edge-runtime
+    message: >-
+      The edge runtime is not allowed (CLAUDE.md Don'ts). Use the default
+      Node.js runtime: the server-only secrets, sharp, and Postgres drivers
+      need it.
+    severity: ERROR
+    languages: [typescript, javascript]
+    pattern: export const runtime = "edge";
+    metadata:
+      category: security
+      cwe: "CWE-1188: Initialization of a Resource with an Insecure Default"
+      references: [CLAUDE.md#donts]
+
+  - id: unfade-drizzle-sql-raw
+    message: >-
+      `sql.raw()` inserts its argument into SQL without parameters. Use the
+      `sql` template tag or the query builder so values are bound.
+    severity: ERROR
+    languages: [typescript, javascript]
+    paths:
+      exclude:
+        - "*.test.ts"
+        - "*.test.tsx"
+    patterns:
+      - pattern: sql.raw($X)
+      - pattern-not: sql.raw("...")
+    metadata:
+      category: security
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      owasp: "A03:2021 - Injection"
+
+  - id: unfade-server-secret-in-client-component
+    message: >-
+      A "use client" module reads a server environment variable. Only
+      NEXT_PUBLIC_ values reach the browser; secrets are read only in
+      `import "server-only"` modules (CLAUDE.md decision 8).
+    severity: ERROR
+    languages: [typescript, javascript]
+    patterns:
+      - pattern-inside: |
+          "use client";
+          ...
+      - pattern: process.env.$NAME
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^(?!NEXT_PUBLIC_|NODE_ENV$)
+    metadata:
+      category: security
+      cwe: "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"
+      owasp: "A01:2021 - Broken Access Control"
+
+  - id: unfade-console-logging
+    message: >-
+      Use `logError` / the logger in src/lib/log.ts, not console. It never
+      writes messages, stacks, emails, file names, or image URLs (CLAUDE.md
+      coding conventions; uploaded photos are personal data).
+    severity: WARNING
+    languages: [typescript, javascript]
+    paths:
+      exclude:
+        - "src/lib/log.ts"
+        - "*.test.ts"
+        - "*.test.tsx"
+        - "e2e/"
+    pattern-either:
+      - pattern: console.log(...)
+      - pattern: console.info(...)
+      - pattern: console.debug(...)
+      - pattern: console.warn(...)
+      - pattern: console.error(...)
+    metadata:
+      category: security
+      cwe: "CWE-532: Insertion of Sensitive Information into Log File"
+
+  - id: unfade-jwt-decode-without-verify
+    message: >-
+      `decodeJwt` does not check the signature. Session and visitor cookies
+      must be read with `jwtVerify` (HS256, audience checked).
+    severity: ERROR
+    languages: [typescript, javascript]
+    paths:
+      exclude:
+        - "*.test.ts"
+        - "*.test.tsx"
+    pattern-either:
+      - pattern: decodeJwt(...)
+      - pattern: jose.decodeJwt(...)
+    metadata:
+      category: security
+      cwe: "CWE-347: Improper Verification of Cryptographic Signature"
+      owasp: "A07:2021 - Identification and Authentication Failures"
+
+  - id: unfade-provider-sdk-outside-adapter
+    message: >-
+      Restoration provider SDKs are imported only inside src/lib/restoration/
+      (CLAUDE.md decision 2), so provider credentials and URLs stay behind
+      the adapter.
+    severity: WARNING
+    languages: [typescript, javascript]
+    paths:
+      exclude:
+        - "src/lib/restoration/"
+    pattern-either:
+      - pattern: import "replicate"
+      - pattern: import $X from "replicate"
+      - pattern: import { $...X } from "replicate"
+      - pattern: import $X from "@google/genai"
+      - pattern: import { $...X } from "@google/genai"
+      - pattern: import { $...X } from "@google/generative-ai"
+    metadata:
+      category: security
+      references: [CLAUDE.md#architecture-decisions]
+
+  - id: unfade-jwt-weak-or-missing-audience
+    message: >-
+      `jwtVerify` without an `audience` accepts tokens minted for another
+      purpose (a visitor token as a user session). Pass `audience` and
+      `algorithms: ["HS256"]` (CLAUDE.md decision 7).
+    severity: WARNING
+    languages: [typescript, javascript]
+    patterns:
+      - pattern-either:
+          - pattern: jwtVerify($T, $K)
+          - pattern: jwtVerify($T, $K, {...})
+      - pattern-not: "jwtVerify($T, $K, {..., audience: $A, ...})"
+    metadata:
+      category: security
+      cwe: "CWE-287: Improper Authentication"
