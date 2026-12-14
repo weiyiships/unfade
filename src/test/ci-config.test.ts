@@ -151,6 +151,11 @@ describe("Dependency audit (#44)", () => {
     expect(job()).toContain("npm audit signatures");
   });
 
+  it("fails on a bad signature but only warns when a registry key can't be fetched", () => {
+    expect(job()).toContain("grep -q EMISSINGSIGNATUREKEY");
+    expect(job()).toContain("steps.audit.outputs.sig == '1'");
+  });
+
   it("installs from the lockfile and can't write to the repo", () => {
     expect(job()).toContain("npm ci");
     expect(job()).not.toMatch(/contents:\s*write/);

@@ -44,6 +44,14 @@ def gate(status, label):
     return f"✅ {label}" if status == 0 else f"❌ {label}"
 
 
+def sig_cell(status):
+    if status == 0:
+        return "✅ verified"
+    if status == 2:
+        return "⚠️ unverifiable: the npm client couldn't fetch a registry key (EMISSINGSIGNATUREKEY) after 3 attempts; not gating. Re-run the job."
+    return "❌ failed: see the job log"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prod", required=True)
@@ -62,7 +70,7 @@ def main():
         "| --- | --- |",
         f"| Production dependencies, moderate or worse (`npm audit --omit=dev --audit-level=moderate`) | {gate(a.prod_status, counts(prod))} |",
         f"| All dependencies, high or worse (`npm audit --audit-level=high`) | {gate(a.all_status, counts(alld))} |",
-        f"| Registry signatures and attestations (`npm audit signatures`) | {gate(a.sig_status, 'verified' if a.sig_status == 0 else 'failed: see the job log')} |",
+        f"| Registry signatures and attestations (`npm audit signatures`) | {sig_cell(a.sig_status)} |",
         "",
     ]
     table = rows(alld)

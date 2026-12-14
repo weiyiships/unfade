@@ -73,8 +73,21 @@ jobs:
           prod=$?
           npm audit --audit-level=high --json > audit/all.json
           all=$?
-          npm audit signatures > audit/signatures.txt 2>&1
-          sig=$?
+          # Signatures: an invalid signature or integrity mismatch fails. A key
+          # the npm client can't fetch (EMISSINGSIGNATUREKEY) is a registry or
+          # client problem seen intermittently on unchanged lockfiles, so retry,
+          # then report it as unverifiable (2) without failing.
+          for attempt in 1 2 3; do
+            npm audit signatures > audit/signatures.txt 2>&1
+            sig=$?
+            [ "$sig" -eq 0 ] && break
+            grep -q EMISSINGSIGNATUREKEY audit/signatures.txt || break
+            sleep $((attempt * 10))
+          done
+          if [ "$sig" -ne 0 ] && grep -q EMISSINGSIGNATUREKEY audit/signatures.txt; then
+            echo "::warning::npm audit signatures could not fetch a registry key after 3 attempts (EMISSINGSIGNATUREKEY); reported as unverifiable."
+            sig=2
+          fi
           set -e
           cat audit/signatures.txt
           python3 -I .github/scripts/npm-audit-summary.py \
@@ -109,7 +122,7 @@ jobs:
           path: audit/
           retention-days: 30
       - name: Fail on gated findings
-        if: steps.audit.outputs.prod != '0' || steps.audit.outputs.all != '0' || steps.audit.outputs.sig != '0'
+        if: steps.audit.outputs.prod != '0' || steps.audit.outputs.all != '0' || steps.audit.outputs.sig == '1'
         env:
           PROD: ${{ steps.audit.outputs.prod }}
           ALL: ${{ steps.audit.outputs.all }}
