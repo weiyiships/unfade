@@ -33,7 +33,7 @@
     "next": "15.5.29",
     "radix-ui": "^1.8.4",
     "react": "19.1.0",
-    "react-dom": "19.1.0",
+    "react-dom": "19.3.1",
     "server-only": "^0.0.1",
     "shadcn": "^4.24.1",
     "sharp": "^0.35.5",
