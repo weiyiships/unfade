@@ -1,6 +1,6 @@
 # Automatic C.L.E.A.R. review in GitHub Actions
 
-`.github/workflows/claude-review.yml` runs the repo's `code-reviewer` agent (`.claude/agents/code-reviewer.md`) on every pull request and posts a C.L.E.A.R. review comment. It is the **Reviewer** step of the Writer/Reviewer loop in CLAUDE.md "Agent delegation". The workflow and the agent rules are described in `docs/claude/multi-agent-workflow.md`.
+`.github/workflows/claude-review.yml` runs the repo's `code-reviewer` agent (`.claude/agents/code-reviewer.md`) on every pull request and posts a C.L.E.A.R. review comment. It is the **Reviewer** step of the Writer/Reviewer loop in `docs/claude/multi-agent-workflow.md` "Agent delegation". The workflow and the agent rules are described in `docs/claude/multi-agent-workflow.md`.
 
 ## What happens on a PR
 
@@ -16,7 +16,7 @@ Two jobs, so the AI never holds a token that can write:
 
 1. **`review`**
    - Checks out the PR head.
-   - Restores `.claude/`, `.github/claude-review/`, `CLAUDE.md`, and `docs/PRD.md` from the **base** commit, so a PR can't quietly rewrite its own reviewer. If it changes them, a notice says so, and the change is reviewed as code.
+   - Restores `.claude/`, `.github/claude-review/`, `CLAUDE.md`, `docs/PRD.md`, and `docs/claude/` (the guidance CLAUDE.md imports) from the **base** commit, so a PR can't quietly rewrite its own reviewer. If it changes them, a notice says so, and the change is reviewed as code.
    - Deletes the project `settings.json` from the throwaway checkout, because its allow list pre-approves `git commit` and npm scripts.
    - Runs `claude -p --agent code-reviewer` with the prompt in `.github/claude-review/prompt.md`.
    - Claude returns JSON that must match `.github/claude-review/review-schema.json`: a verdict, findings for every C.L.E.A.R. letter, acceptance criteria, checks, follow-up on earlier rounds, and notes on the AI disclosure.

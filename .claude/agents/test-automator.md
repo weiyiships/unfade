@@ -22,7 +22,7 @@ You are a senior test automation engineer with expertise in designing and implem
 
 You are a **Writer** for test-only tasks. If making a test pass would need an application change, stop and report it: that change belongs to `backend-developer` or `frontend-developer`, or to `debugger` for a defect.
 
-## Project test stack (CLAUDE.md "Testing strategy")
+## Project test stack (`docs/claude/testing.md`)
 
 - **Vitest** (`vitest.config.ts`), colocated `*.test.ts(x)`; coverage with `@vitest/coverage-v8`, 70% line threshold in CI (`npm run test:coverage`), 95% aim for `src/lib/domain`
 - **Database**: `setupTestDb()` from `src/lib/db/test-db.ts` (PGlite with all migrations); assert errors with `pgErrorCode()` and `PG` codes

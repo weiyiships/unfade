@@ -2,7 +2,7 @@ name: Claude PR review
 
 # Runs the repo's code-reviewer agent (.claude/agents/code-reviewer.md) on every
 # non-draft pull request and posts a C.L.E.A.R. review comment. This is the
-# Reviewer step of the Writer/Reviewer workflow (CLAUDE.md "Agent delegation").
+# Reviewer step of the Writer/Reviewer workflow (docs/claude/multi-agent-workflow.md "Agent delegation").
 # Setup, secrets, permissions, and verification: docs/claude/ci-code-review.md.
 #
 # Two jobs, so the AI never holds a token that can write:
@@ -75,11 +75,12 @@ jobs:
 
       - name: Use the base branch's review rules
         # A PR must not be able to rewrite its own reviewer: the agent, the
-        # prompt, the schema, CLAUDE.md, and the PRD come from the base commit.
+        # prompt, the schema, CLAUDE.md and the docs it imports, and the PRD come
+        # from the base commit.
         env:
           BASE: ${{ steps.pr.outputs.base }}
         run: |
-          for path in .claude .github/claude-review CLAUDE.md docs/PRD.md; do
+          for path in .claude .github/claude-review CLAUDE.md docs/PRD.md docs/claude; do
             if git cat-file -e "$BASE:$path" 2>/dev/null; then
               rm -rf "$path"
               git checkout "$BASE" -- "$path"
@@ -96,7 +97,7 @@ jobs:
           # tools list. Bootstrap for base commits older than #44.
           grep -q '^tools:.*StructuredOutput' .claude/agents/code-reviewer.md \
             || perl -pi -e 's/^(tools: .*)$/$1, StructuredOutput/' .claude/agents/code-reviewer.md
-          git diff --quiet "$BASE" HEAD -- .claude CLAUDE.md docs/PRD.md .github/claude-review \
+          git diff --quiet "$BASE" HEAD -- .claude CLAUDE.md docs/PRD.md docs/claude .github/claude-review \
             || echo "::notice::This PR changes the review rules; it was reviewed with the base branch's versions."
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
