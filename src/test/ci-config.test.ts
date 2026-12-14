@@ -175,4 +175,19 @@ describe("Dependabot (#44)", () => {
   it("caps how many update PRs are open at once", () => {
     expect(config().match(/open-pull-requests-limit: \d+/g)).toHaveLength(3);
   });
+
+  // react-dom@19.3.1 needs react@^19.3.1 and package.json pins react exactly,
+  // so a react-dom-only PR can't install (#104, #110).
+  it("updates react and react-dom together in one PR", () => {
+    expect(config()).toMatch(
+      /^ {6}react:\n {8}patterns: \["react", "react-dom"\]$/m,
+    );
+  });
+
+  // eslint-config-next 15 accepts only ESLint 7 to 9 (#107, #110).
+  it("skips ESLint major updates until the Next 16 upgrade", () => {
+    expect(config()).toMatch(
+      /- dependency-name: eslint\n {8}update-types: \["version-update:semver-major"\]/,
+    );
+  });
 });

@@ -17,11 +17,23 @@ updates:
       prefix: chore(deps)
       prefix-development: chore(deps-dev)
     groups:
+      # react-dom requires the same react version (react-dom@19.3.1 has
+      # `peer react@^19.3.1`), and package.json pins react exactly, so the two
+      # must move in one PR; a react-dom-only PR can't install (#104, #110).
+      # Every update type, majors included.
+      react:
+        patterns: ["react", "react-dom"]
       # One PR per week for patch and minor updates of dev tooling; production
       # and major updates stay separate so each can be reviewed on its own.
       dev-minor-and-patch:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      # eslint-config-next 15.x accepts only ESLint 7 to 9, and its version
+      # follows Next.js, so ESLint 10 comes with the Next 16 upgrade (#107).
+      # Remove this rule then. Security updates still arrive.
+      - dependency-name: eslint
+        update-types: ["version-update:semver-major"]
 
   # Keeps the SHA-pinned actions in .github/workflows current.
   - package-ecosystem: github-actions
