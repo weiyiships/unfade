@@ -1,0 +1,59 @@
+import {
+  appAlert,
+  expect,
+  expectNoAxeViolations,
+  recordRequests,
+  test,
+} from "./support";
+
+// Criterion 3 of #20, the invalid-file path: each file is refused in the
+// browser with a clear error (FR-1), and nothing is uploaded.
+
+const ELEVEN_MB = 11 * 1024 * 1024;
+
+const cases = [
+  {
+    what: "a GIF",
+    file: {
+      name: "party.gif",
+      mimeType: "image/gif",
+      buffer: Buffer.from("GIF89a\x01\x00\x01\x00"),
+    },
+    message: "Please upload a JPEG, PNG, or WebP photo.",
+  },
+  {
+    what: "a photo over 10 MB",
+    file: {
+      name: "huge.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.alloc(ELEVEN_MB),
+    },
+    message: "Photos must be 10 MB or smaller.",
+  },
+  {
+    what: "a file named .jpg that isn't an image",
+    file: {
+      name: "notes.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from("not really a photo"),
+    },
+    message:
+      "We couldn't read this photo. Please choose a JPEG, PNG, or WebP file.",
+  },
+];
+
+for (const { what, file, message } of cases) {
+  test(`refuses ${what} before uploading anything`, async ({ page }) => {
+    await page.goto("/");
+    const sent = recordRequests(page);
+
+    await page.getByLabel("Choose a photo").setInputFiles(file);
+
+    await expect(appAlert(page)).toHaveText(message);
+    expect(page.url()).not.toContain("/photos/");
+    expect(
+      sent.filter((r) => /\/api\/(uploads|photos)|\/api\/test\/blob/.test(r)),
+    ).toEqual([]);
+    await expectNoAxeViolations(page);
+  });
+}

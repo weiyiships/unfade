@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import type { z } from "zod";
 import { getDb } from "@/lib/db/client";
 import { loginLimitMessage } from "@/lib/domain/rate-limits";
+import { logError } from "@/lib/log";
 import {
   clearedUserCookie,
   type SessionCookie,
@@ -94,7 +95,8 @@ export async function postSignup(request: NextRequest): Promise<Response> {
       );
     }
     return await loggedIn(result.user, 201);
-  } catch {
+  } catch (error) {
+    logError("auth.signup", error);
     return internalError();
   }
 }
@@ -119,7 +121,8 @@ export async function postLogin(request: NextRequest): Promise<Response> {
       "invalid_credentials",
       "Invalid email or password",
     );
-  } catch {
+  } catch (error) {
+    logError("auth.login", error);
     return internalError();
   }
 }

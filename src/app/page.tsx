@@ -1,103 +1,68 @@
-import Image from "next/image";
+import { FeatureShowcase } from "@/components/feature-showcase";
+import { HomeFaq } from "@/components/home/home-faq";
+import { HowItWorks } from "@/components/home/how-it-works";
+import { TrustRow } from "@/components/home/trust-row";
+import { PhotoUploader } from "@/components/photo-uploader";
+import { SITE_CONTAINER as CONTAINER } from "@/components/site-container";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
+/** Upload an old photo to restore it (#8, US-1). No account needed. */
 export default function Home() {
   return (
-    <div className="grid min-h-screen grid-rows-[20px_1fr_20px] items-center justify-items-center gap-16 p-8 pb-20 font-sans sm:p-20">
-      <main className="row-start-2 flex flex-col items-center gap-[32px] sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-center font-mono text-sm/6 sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="rounded bg-black/[.05] px-1 py-0.5 font-mono font-semibold dark:bg-white/[.06]">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <main className="flex flex-col pb-16 md:pb-24">
+      <section
+        aria-labelledby="hero-heading"
+        className={`${CONTAINER} flex flex-col items-center gap-4 pt-12 pb-10 text-center md:pt-20 md:pb-14`}
+      >
+        <h1
+          id="hero-heading"
+          className="max-w-3xl text-4xl font-semibold tracking-tight text-balance md:text-5xl lg:text-[3.5rem] lg:leading-[1.05]"
+        >
+          Bring an old photo back
+        </h1>
+        <p className="text-muted-foreground max-w-xl text-base text-balance md:text-lg">
+          Upload a faded, blurry, or scratched photo and restore it with AI. No
+          account needed.
+        </p>
+      </section>
 
-        <div className="flex flex-col items-center gap-4 sm:flex-row">
-          <a
-            className="bg-foreground text-background flex h-10 items-center justify-center gap-2 rounded-full border border-solid border-transparent px-4 text-sm font-medium transition-colors hover:bg-[#383838] sm:h-12 sm:w-auto sm:px-5 sm:text-base dark:hover:bg-[#ccc]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="flex h-10 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-4 text-sm font-medium transition-colors hover:border-transparent hover:bg-[#f2f2f2] sm:h-12 sm:w-auto sm:px-5 sm:text-base md:w-[158px] dark:border-white/[.145] dark:hover:bg-[#1a1a1a]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+      {/* From lg the examples sit on the left and the upload card on the
+          right, stretched to the grid's full height. Below lg the card comes
+          first, so the upload stays near the top on phones. */}
+      <div
+        className={`${CONTAINER} grid gap-6 lg:grid-cols-[minmax(0,1fr)_30rem]`}
+      >
+        <Card className="lg:col-start-2 lg:row-start-1">
+          <CardHeader>
+            <CardTitle className="text-base">Upload a photo</CardTitle>
+            <CardDescription>
+              You&apos;ll choose what to fix on the next screen.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col">
+            <PhotoUploader className="flex-1" />
+          </CardContent>
+        </Card>
+        <div className="lg:col-start-1 lg:row-start-1">
+          <FeatureShowcase />
         </div>
-      </main>
-      <footer className="row-start-3 flex flex-wrap items-center justify-center gap-[24px]">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+      </div>
+
+      <div className={`${CONTAINER} mt-12 md:mt-16`}>
+        <TrustRow />
+      </div>
+      <div className={`${CONTAINER} mt-16 md:mt-24`}>
+        <HowItWorks />
+      </div>
+      <div className={`${CONTAINER} mt-16 md:mt-24`}>
+        <HomeFaq />
+      </div>
+    </main>
   );
 }

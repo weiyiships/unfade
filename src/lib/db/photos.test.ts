@@ -8,7 +8,7 @@ import { setupTestDb } from "./test-db";
 const testDb = setupTestDb();
 
 const newPhoto = (overrides: Partial<typeof photos.$inferInsert> = {}) => ({
-  originalUrl: "https://blob.example/originals/grandma.jpg",
+  originalUrl: `https://blob.example/originals/${randomUUID()}.jpg`,
   fileName: "grandma.jpg",
   width: 1200,
   height: 800,
@@ -82,6 +82,17 @@ describe("photos table", () => {
     expect(
       await testDb().select().from(photos).where(eq(photos.userId, user.id)),
     ).toEqual([]);
+  });
+
+  it("rejects a second photo for the same stored image (#8)", async () => {
+    const originalUrl = `https://blob.example/originals/${randomUUID()}.png`;
+    await testDb().insert(photos).values(newPhoto({ originalUrl }));
+
+    expect(
+      await pgErrorCode(
+        testDb().insert(photos).values(newPhoto({ originalUrl })),
+      ),
+    ).toBe(PG.uniqueViolation);
   });
 
   describe("exactly one owner (#9)", () => {

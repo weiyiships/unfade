@@ -15,9 +15,13 @@ const eslintConfig = [
     ignores: [
       "node_modules/**",
       ".next/**",
+      // The second e2e dev server's build folder (playwright.config.ts).
+      ".next-e2e-*/**",
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // Python restorer and its virtualenv (local-restorer/README.md).
+      "local-restorer/**",
     ],
   },
 ];

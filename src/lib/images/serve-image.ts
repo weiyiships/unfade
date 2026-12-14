@@ -14,9 +14,10 @@ export type ImageTarget = { kind: "photo" | "restoration"; id: string };
 
 /**
  * One response for every "you can't see this" case (missing, someone else's,
- * malformed id, no session, no result yet), so ids can't be probed.
+ * malformed id, no session, no result yet), so ids can't be probed. Shared
+ * by the image and download routes.
  */
-function notFound(): Response {
+export function imageNotFound(): Response {
   return Response.json(
     { error: { code: "not_found", message: "Image not found" } },
     { status: 404, headers: { "Cache-Control": "no-store" } },
@@ -47,13 +48,13 @@ export async function serveImage(input: {
   target: ImageTarget;
 }): Promise<Response> {
   const { db, store, owner, target } = input;
-  if (!owner || !uuid.safeParse(target.id).success) return notFound();
+  if (!owner || !uuid.safeParse(target.id).success) return imageNotFound();
 
   const storedUrl = await storedUrlFor(db, owner, target);
-  if (!storedUrl) return notFound();
+  if (!storedUrl) return imageNotFound();
 
   const image = await store.read(storedUrl);
-  if (!image) return notFound();
+  if (!image) return imageNotFound();
 
   return new Response(image.body, {
     status: 200,

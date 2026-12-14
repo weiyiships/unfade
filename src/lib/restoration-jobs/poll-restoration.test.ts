@@ -5,7 +5,12 @@ import { restorations } from "@/lib/db/schema";
 import { setupTestDb } from "@/lib/db/test-db";
 import { RESTORATION_TIMEOUT_MS } from "@/lib/domain/restoration-status";
 import { FakeProvider } from "@/lib/restoration/fake-provider";
+import failedPrediction from "@/lib/restoration/fixtures/replicate/failed.json";
+import processingPrediction from "@/lib/restoration/fixtures/replicate/processing.json";
+import startingPrediction from "@/lib/restoration/fixtures/replicate/starting.json";
+import succeededPrediction from "@/lib/restoration/fixtures/replicate/succeeded.json";
 import { ProviderError } from "@/lib/restoration/provider-error";
+import { ReplicateProvider } from "@/lib/restoration/replicate-provider";
 import type {
   ProviderStatus,
   RestorationProvider,
@@ -92,6 +97,7 @@ describe("pollRestoration", () => {
         status: "processing",
         error: null,
         resultImageUrl: null,
+        steps: null,
       },
     });
     expect(provider.getStatus).toHaveBeenCalledWith("job-1");
@@ -137,6 +143,7 @@ describe("pollRestoration", () => {
         status: "succeeded",
         error: null,
         resultImageUrl: `/api/restorations/${row.id}/image`,
+        steps: null,
       },
     });
     const stored = await storedRow(row.id);
@@ -302,6 +309,7 @@ describe("pollRestoration", () => {
       restoration: {
         status: "succeeded",
         resultImageUrl: `/api/restorations/${row.id}/image`,
+        steps: null,
       },
     });
     expect(provider.getStatus).not.toHaveBeenCalled();
@@ -378,6 +386,192 @@ describe("pollRestoration", () => {
     });
   });
 
+  describe("per-step progress (#73)", () => {
+    const OPTIONS = {
+      restore: true,
+      faces: true,
+      colorize: false,
+      upscale: 4 as const,
+    };
+    const FIRST = startingPrediction.id;
+    const NEXT = "nextprediction123";
+
+    /** The real Replicate adapter over canned HTTP fixtures; no network. */
+    function replicate(...bodies: Array<{ body: unknown; status?: number }>) {
+      return new ReplicateProvider({
+        apiToken: "r8_test_token_not_real",
+        fetch: async () => {
+          const next = bodies.shift();
+          if (!next) throw new Error("Unexpected fetch");
+          return new Response(JSON.stringify(next.body), {
+            status: next.status ?? 200,
+            headers: { "content-type": "application/json" },
+          });
+        },
+      });
+    }
+
+    function expectNoProviderDetails(result: unknown) {
+      const text = JSON.stringify(result);
+      expect(text).not.toContain(FIRST);
+      expect(text).not.toContain(NEXT);
+      expect(text).not.toMatch(/replicate|https?:/i);
+    }
+
+    it("shows the running step while Replicate works on it", async () => {
+      const { row, owner, store } = await processingRestoration({
+        optionsJson: OPTIONS,
+        providerJobId: `replicate:${FIRST}:faces,upscale-4`,
+      });
+
+      const result = await poll({
+        id: row.id,
+        owner,
+        store,
+        provider: replicate({ body: processingPrediction }),
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        restoration: {
+          status: "processing",
+          steps: [
+            { kind: "restore", status: "processing" },
+            { kind: "faces", status: "queued" },
+            { kind: "upscale", factor: 4, status: "queued" },
+          ],
+        },
+      });
+      expectNoProviderDetails(result);
+    });
+
+    it("moves to the next step when Replicate chains it", async () => {
+      const { row, owner, store } = await processingRestoration({
+        optionsJson: OPTIONS,
+        providerJobId: `replicate:${FIRST}:faces,upscale-4`,
+      });
+
+      const result = await poll({
+        id: row.id,
+        owner,
+        store,
+        provider: replicate(
+          { body: succeededPrediction },
+          { body: { ...startingPrediction, id: NEXT }, status: 201 },
+        ),
+      });
+
+      expect(result).toMatchObject({
+        restoration: {
+          status: "processing",
+          steps: [
+            { kind: "restore", status: "completed" },
+            { kind: "faces", status: "processing" },
+            { kind: "upscale", factor: 4, status: "queued" },
+          ],
+        },
+      });
+      expectNoProviderDetails(result);
+    });
+
+    it("marks the step that failed", async () => {
+      const { row, owner, store } = await processingRestoration({
+        optionsJson: OPTIONS,
+        providerJobId: `replicate:${FIRST}:upscale-4`,
+      });
+
+      const result = await poll({
+        id: row.id,
+        owner,
+        store,
+        provider: replicate({ body: failedPrediction }),
+      });
+
+      expect(result).toMatchObject({
+        restoration: {
+          status: "failed",
+          error: USER_MESSAGES.failed,
+          steps: [
+            { kind: "restore", status: "completed" },
+            { kind: "faces", status: "failed" },
+            { kind: "upscale", factor: 4, status: "queued" },
+          ],
+        },
+      });
+      expectNoProviderDetails(result);
+    });
+
+    it("marks every step completed when the last one succeeds", async () => {
+      const { row, owner, store } = await processingRestoration({
+        optionsJson: OPTIONS,
+        providerJobId: `replicate:${FIRST}:`,
+      });
+      const provider = replicate({ body: succeededPrediction });
+      // The download itself is covered above; serve a canned image.
+      provider.fetchOutput = async () => ({
+        body: new Response(PNG).body ?? new ReadableStream(),
+        contentType: "image/png",
+      });
+
+      const result = await poll({ id: row.id, owner, store, provider });
+
+      expect(result).toMatchObject({
+        restoration: {
+          status: "succeeded",
+          steps: [
+            { kind: "restore", status: "completed" },
+            { kind: "faces", status: "completed" },
+            { kind: "upscale", factor: 4, status: "completed" },
+          ],
+        },
+      });
+    });
+
+    it("returns the stored step to a poll without the lease", async () => {
+      const { row, owner, store } = await processingRestoration({
+        optionsJson: OPTIONS,
+        providerJobId: `replicate:${FIRST}:upscale-4`,
+        pollingUntil: at(POLL_LEASE_MS),
+      });
+      const provider = stubProvider();
+
+      const result = await poll({ id: row.id, owner, store, provider });
+
+      expect(provider.getStatus).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        restoration: {
+          steps: [
+            { kind: "restore", status: "completed" },
+            { kind: "faces", status: "processing" },
+            { kind: "upscale", factor: 4, status: "queued" },
+          ],
+        },
+      });
+    });
+
+    it.each(["selfhosted", "fake"] as const)(
+      "has no per-step status for %s, only the job status",
+      async (providerName) => {
+        const { row, owner, store } = await processingRestoration({
+          optionsJson: OPTIONS,
+          provider: providerName,
+          providerJobId: `${providerName}:${"a".repeat(32)}`,
+        });
+
+        const result = await poll({
+          id: row.id,
+          owner,
+          store,
+          provider: stubProvider(),
+        });
+
+        expect(result).toMatchObject({
+          restoration: { status: "processing", steps: null },
+        });
+      },
+    );
+  });
+
   it("runs end to end with FakeProvider", async () => {
     const { row, owner, store } = await processingRestoration();
     const fake = new FakeProvider({ processingMs: 0 });
@@ -385,6 +579,8 @@ describe("pollRestoration", () => {
       restorationId: row.id,
       imageUrl: "https://fake-store.test/originals/a.jpg",
       steps: [{ kind: "restore" }],
+      attempt: 1,
+      inputSize: { width: 640, height: 480 },
     });
     await testDb()
       .update(restorations)

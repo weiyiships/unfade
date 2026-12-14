@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { BlobImageStore } from "./blob-image-store";
 import { FakeImageStore } from "./fake-image-store";
 import { selectImageStore } from "./select-image-store";
 
@@ -53,6 +54,81 @@ describe("FakeImageStore writes (#11)", () => {
   });
 });
 
+describe("FakeImageStore stat (#8)", () => {
+  const stream = (data: Uint8Array) =>
+    new Blob([new Uint8Array(data)]).stream();
+
+  it("describes an uploaded image by its pathname without reading it", async () => {
+    const store = new FakeImageStore();
+    const url = await store.put(
+      "originals/u1.jpg",
+      stream(bytes),
+      "image/jpeg",
+    );
+
+    expect(await store.stat("originals/u1.jpg")).toEqual({
+      url,
+      size: bytes.byteLength,
+      contentType: "image/jpeg",
+    });
+  });
+
+  it("returns null for a pathname nothing was uploaded to", async () => {
+    expect(await new FakeImageStore().stat("originals/never.jpg")).toBeNull();
+  });
+});
+
+describe("FakeImageStore list and delete (#18)", () => {
+  const ORIGIN = "https://blob.example/";
+  const old = new Date("2026-12-01T00:00:00Z");
+
+  async function listAll(
+    store: FakeImageStore,
+    prefix: "originals/" | "results/",
+  ) {
+    const found: { url: string; uploadedAt: Date }[] = [];
+    for await (const blob of store.list(prefix)) found.push(blob);
+    return found;
+  }
+
+  it("lists only the images under a prefix, with when each was uploaded", async () => {
+    const store = new FakeImageStore();
+    store.seed(`${ORIGIN}originals/a.jpg`, bytes, "image/jpeg", old);
+    store.seed(`${ORIGIN}results/r.png`, bytes, "image/png", old);
+
+    expect(await listAll(store, "originals/")).toEqual([
+      { url: `${ORIGIN}originals/a.jpg`, uploadedAt: old },
+    ]);
+    expect(await listAll(store, "results/")).toEqual([
+      { url: `${ORIGIN}results/r.png`, uploadedAt: old },
+    ]);
+  });
+
+  it("dates images stored with put at the time they were stored", async () => {
+    const store = new FakeImageStore();
+    const before = Date.now();
+
+    await store.put("results/r1.png", new Blob([bytes]).stream(), "image/png");
+
+    const [blob] = await listAll(store, "results/");
+    expect(blob.uploadedAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("deletes the listed images and ignores ones already gone", async () => {
+    const store = new FakeImageStore();
+    store.seed(`${ORIGIN}originals/a.jpg`, bytes, "image/jpeg");
+    store.seed(`${ORIGIN}originals/b.jpg`, bytes, "image/jpeg");
+
+    await store.delete([
+      `${ORIGIN}originals/a.jpg`,
+      `${ORIGIN}originals/gone.jpg`,
+    ]);
+
+    expect(await store.read(`${ORIGIN}originals/a.jpg`)).toBeNull();
+    expect(await store.read(`${ORIGIN}originals/b.jpg`)).not.toBeNull();
+  });
+});
+
 describe("selectImageStore", () => {
   it("returns one shared fake store for IMAGE_STORE=fake", () => {
     const a = selectImageStore({ IMAGE_STORE: "fake" });
@@ -61,9 +137,26 @@ describe("selectImageStore", () => {
     expect(selectImageStore({ IMAGE_STORE: "fake" })).toBe(a);
   });
 
-  it("points at #8 while the Vercel Blob store isn't built", () => {
-    expect(() => selectImageStore({})).toThrow(/#8/);
-    expect(() => selectImageStore({ IMAGE_STORE: "blob" })).toThrow(/#8/);
+  it("shares the fake store across separate copies of this module (#20)", async () => {
+    // `next dev` bundles each route on its own, so the upload route and
+    // POST /api/photos each load their own copy of this module. They must
+    // still see the same images.
+    vi.resetModules();
+    const first = await import("./select-image-store");
+    vi.resetModules();
+    const second = await import("./select-image-store");
+
+    expect(first).not.toBe(second);
+    expect(second.selectImageStore({ IMAGE_STORE: "fake" })).toBe(
+      first.selectImageStore({ IMAGE_STORE: "fake" }),
+    );
+  });
+
+  it("uses the private Vercel Blob store by default and for IMAGE_STORE=blob (#8)", () => {
+    expect(selectImageStore({})).toBeInstanceOf(BlobImageStore);
+    expect(selectImageStore({ IMAGE_STORE: "blob" })).toBeInstanceOf(
+      BlobImageStore,
+    );
   });
 
   it("rejects an unknown store name", () => {

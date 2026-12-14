@@ -9,6 +9,7 @@ import succeeded from "./fixtures/replicate/succeeded.json";
 import { ProviderError } from "./provider-error";
 import { REPLICATE_MODELS } from "./replicate-models";
 import {
+  describeReplicateProgress,
   parseReplicateEnv,
   predictionSchema,
   ReplicateProvider,
@@ -24,6 +25,8 @@ const job: RestorationJob = {
   restorationId: "r1",
   imageUrl: IMAGE,
   steps: [{ kind: "restore" }],
+  attempt: 1,
+  inputSize: { width: 640, height: 480 },
 };
 
 type Call = { url: string; init: RequestInit | undefined };
@@ -373,6 +376,44 @@ describe("ReplicateProvider chained steps", () => {
     );
   });
 
+  it.each([2, 4] as const)(
+    "sends Real-ESRGAN scale %i for a chained upscale step (#70)",
+    async (factor) => {
+      const { replicate, calls } = provider(
+        json(succeeded),
+        json(nextStarting, 201),
+      );
+      await replicate.getStatus(`replicate:${PREDICTION_ID}:upscale-${factor}`);
+      const body = JSON.parse(String(calls[1].init?.body));
+      expect(body.version).toBe(REPLICATE_MODELS.upscale.version);
+      expect(body.version).toMatch(/^nightmareai\/real-esrgan:/);
+      expect(body.input).toMatchObject({
+        image: succeeded.output,
+        scale: factor,
+      });
+    },
+  );
+
+  it.each([2, 4] as const)(
+    "sends scale %i when upscaling is the only step (#70)",
+    async (factor) => {
+      const { replicate, calls } = provider(json(starting, 201));
+      await replicate.start({
+        ...job,
+        steps: [{ kind: "upscale", factor }],
+      });
+      expect(JSON.parse(String(calls[0].init?.body)).input).toMatchObject({
+        scale: factor,
+      });
+    },
+  );
+
+  it("never sends the input size to Replicate", async () => {
+    const { replicate, calls } = provider(json(starting, 201));
+    await replicate.start(job);
+    expect(String(calls[0].init?.body)).not.toContain("inputSize");
+  });
+
   it("reports succeeded only after the last step", async () => {
     const { replicate, calls } = provider(json(succeeded));
     expect(await replicate.getStatus(`replicate:${NEXT_ID}:`)).toEqual({
@@ -420,6 +461,45 @@ describe("ReplicateProvider chained steps", () => {
       expect(error).toMatchObject({ retryable: false });
     },
   );
+});
+
+describe("describeReplicateProgress (#73)", () => {
+  it("counts the steps still to start after the running prediction", () => {
+    expect(
+      describeReplicateProgress(`replicate:${PREDICTION_ID}:faces,upscale-4`),
+    ).toEqual({ remainingSteps: 2 });
+    expect(
+      describeReplicateProgress(`replicate:${PREDICTION_ID}:upscale-2`),
+    ).toEqual({ remainingSteps: 1 });
+    expect(describeReplicateProgress(`replicate:${PREDICTION_ID}:`)).toEqual({
+      remainingSteps: 0,
+    });
+  });
+
+  it("follows the job id a chained getStatus hands back", async () => {
+    const { replicate } = provider(
+      json(succeeded),
+      json({ ...starting, id: "nextprediction123" }, 201),
+    );
+    const next = await replicate.getStatus(
+      `replicate:${PREDICTION_ID}:faces,upscale-4`,
+    );
+    expect(next.status).toBe("processing");
+    if (next.status !== "processing" || !next.providerJobId) {
+      throw new Error("Expected a new job id");
+    }
+    expect(describeReplicateProgress(next.providerJobId)).toEqual({
+      remainingSteps: 1,
+    });
+  });
+
+  it("returns null for ids it can't read, without leaking anything", () => {
+    expect(describeReplicateProgress("job-1")).toBeNull();
+    expect(describeReplicateProgress("selfhosted:abc")).toBeNull();
+    expect(
+      describeReplicateProgress(`replicate:${PREDICTION_ID}:sharpen`),
+    ).toBeNull();
+  });
 });
 
 describe("ReplicateProvider.fetchOutput (#11)", () => {

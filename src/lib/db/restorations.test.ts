@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { RESTORATION_STATUSES } from "@/lib/domain/restoration-status";
@@ -11,7 +12,7 @@ async function createPhoto() {
   const [photo] = await testDb()
     .insert(photos)
     .values({
-      originalUrl: "https://blob.example/originals/wedding.png",
+      originalUrl: `https://blob.example/originals/${randomUUID()}.png`,
       fileName: "wedding.png",
       width: 640,
       height: 480,

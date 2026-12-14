@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/restorations/route";
 import { GET } from "@/app/api/restorations/[id]/route";
@@ -112,6 +113,7 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
       status: "processing",
       error: null,
       resultImageUrl: null,
+      steps: null,
     });
 
     const early = await get(restoration.id, cookie);
@@ -126,6 +128,8 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
       status: "succeeded",
       error: null,
       resultImageUrl: `/api/restorations/${restoration.id}/image`,
+      // The fake provider has no per-step status (#73).
+      steps: null,
     });
 
     const image = await getResultImage(
@@ -137,6 +141,38 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/png");
   });
+
+  // The whole path: request body → restorationOptionsSchema → stored options
+  // → orderOptions → provider → stored result. The fake's output is the
+  // photo's size times the factor, so a dropped or changed factor shows up in
+  // the result's pixel size (#70).
+  it.each([
+    [undefined, 10, 10],
+    [2, 20, 20],
+    [4, 40, 40],
+  ] as const)(
+    "carries upscale %s from the request to the result's pixel size",
+    async (upscale, width, height) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { cookie, photo } = await visitorWithPhoto();
+
+      const { restoration } = await json(
+        await post({ photoId: photo.id, options: { upscale } }, cookie),
+      );
+      vi.advanceTimersByTime(5_000);
+      const done = await json(await get(restoration.id, cookie));
+      expect(done.restoration.status).toBe("succeeded");
+
+      const image = await getResultImage(
+        new NextRequest(`http://localhost${done.restoration.resultImageUrl}`, {
+          headers: cookieHeader(cookie),
+        }),
+        { params: Promise.resolve({ id: restoration.id }) },
+      );
+      const bytes = Buffer.from(await image.arrayBuffer());
+      expect(await sharp(bytes).metadata()).toMatchObject({ width, height });
+    },
+  );
 
   it("saves the chosen options with general restoration on by default", async () => {
     const { cookie, photo } = await visitorWithPhoto();
@@ -256,6 +292,53 @@ describe("POST /api/restorations and GET /api/restorations/[id]", () => {
         .from(restorations)
         .where(eq(restorations.photoId, photo.id)),
     ).toEqual([]);
+  });
+
+  describe("logging 500s (#45)", () => {
+    function captureStderr() {
+      return vi.spyOn(console, "error").mockImplementation(() => {});
+    }
+
+    it("logs a failed start once as restorations.start", async () => {
+      const { cookie, photo } = await visitorWithPhoto();
+      vi.stubEnv("RESTORATION_PROVIDER", "replicate");
+      vi.stubEnv("REPLICATE_API_TOKEN", "");
+      const stderr = captureStderr();
+
+      await post({ photoId: photo.id, options: {} }, cookie);
+
+      expect(stderr).toHaveBeenCalledTimes(1);
+      const line = String(stderr.mock.calls[0][0]);
+      expect(JSON.parse(line)).toMatchObject({
+        level: "error",
+        event: "restorations.start",
+      });
+      for (const host of PRIVATE_HOSTS) expect(line).not.toContain(host);
+      expect(line).not.toContain("family.jpg");
+      stderr.mockRestore();
+    });
+
+    it("answers a failed poll with a generic 500 and logs it once as restorations.poll", async () => {
+      const { cookie, photo } = await visitorWithPhoto();
+      const started = await json(
+        await post({ photoId: photo.id, options: {} }, cookie),
+      );
+      vi.stubEnv("IMAGE_STORE", "");
+      const stderr = captureStderr();
+
+      const response = await get(started.restoration.id, cookie);
+
+      expect(response.status).toBe(500);
+      expect(await json(response)).toEqual({
+        error: { code: "internal_error", message: "Something went wrong" },
+      });
+      expect(stderr).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(stderr.mock.calls[0][0]))).toMatchObject({
+        level: "error",
+        event: "restorations.poll",
+      });
+      stderr.mockRestore();
+    });
   });
 
   describe("rate limit (#19, FR-2)", () => {

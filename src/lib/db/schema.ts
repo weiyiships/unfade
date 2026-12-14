@@ -66,6 +66,9 @@ export const photos = pgTable(
       t.visitorSessionId,
       t.createdAt,
     ),
+    // One stored image becomes at most one photo, so finalizing an upload
+    // twice (a replay, or a second owner) fails instead of sharing it (#8).
+    uniqueIndex("photos_original_url_idx").on(t.originalUrl),
   ],
 );
 

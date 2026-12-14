@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FakeProvider } from "./fake-provider";
 import { ReplicateProvider } from "./replicate-provider";
+import { SelfhostedProvider } from "./selfhosted-provider";
 import {
   configuredProviderName,
   selectProvider,
@@ -14,10 +15,51 @@ describe("selectProvider", () => {
     );
   });
 
+  it.each([
+    ["1", "fail"],
+    [undefined, "ok"],
+    ["0", "ok"],
+  ])(
+    "with FAKE_PROVIDER_FAIL_EVERY_FIRST=%s, a first attempt's job ends %s",
+    async (flag, outcome) => {
+      const provider = selectProvider({
+        RESTORATION_PROVIDER: "fake",
+        FAKE_PROVIDER_FAIL_EVERY_FIRST: flag,
+      });
+      const id = await provider.start({
+        restorationId: "r1",
+        imageUrl: "blob://original",
+        steps: [{ kind: "restore" }],
+        attempt: 1,
+        inputSize: { width: 640, height: 480 },
+      });
+      expect(id.endsWith(`.${outcome}`)).toBe(true);
+    },
+  );
+
   it("rejects an unknown provider name", () => {
     expect(() =>
       selectProvider({ RESTORATION_PROVIDER: "midjourney" }),
     ).toThrow(/RESTORATION_PROVIDER/);
+  });
+
+  it("returns SelfhostedProvider when RESTORATION_PROVIDER=selfhosted", () => {
+    expect(
+      selectProvider({
+        RESTORATION_PROVIDER: "selfhosted",
+        SELFHOSTED_RESTORER_URL: "https://someone-unfade.hf.space",
+        SELFHOSTED_RESTORER_TOKEN: "test",
+      }),
+    ).toBeInstanceOf(SelfhostedProvider);
+  });
+
+  it("refuses selfhosted without its URL", () => {
+    expect(() =>
+      selectProvider({
+        RESTORATION_PROVIDER: "selfhosted",
+        SELFHOSTED_RESTORER_TOKEN: "test",
+      }),
+    ).toThrow(/SELFHOSTED_RESTORER_URL/);
   });
 
   it("returns ReplicateProvider when RESTORATION_PROVIDER=replicate", () => {

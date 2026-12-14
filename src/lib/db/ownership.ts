@@ -16,7 +16,8 @@ export function ownerColumns(owner: Owner): {
     : { userId: null, visitorSessionId: owner.visitorId };
 }
 
-function ownedBy(owner: Owner): SQL {
+/** The condition that `owner` owns the row in `photos`. */
+export function ownedBy(owner: Owner): SQL {
   return owner.kind === "user"
     ? eq(photos.userId, owner.userId)
     : eq(photos.visitorSessionId, owner.visitorId);

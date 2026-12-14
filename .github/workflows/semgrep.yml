@@ -1,0 +1,111 @@
+name: Semgrep SAST
+# Semgrep Community Edition on every pull request (and on main). The scan is
+# .github/scripts/semgrep-scan.sh, the same script the security-auditor agent
+# runs locally. A PR fails only if it introduces a new ERROR-severity finding;
+# existing findings are reported, not gating. Results go to:
+#   - one PR comment, updated in place (marker <!-- unfade-semgrep-sast -->)
+#   - the job summary
+#   - code scanning (SARIF) in the Security tab
+#   - a workflow artifact with the JSON and SARIF files
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semgrep-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write # the results comment
+      security-events: write # SARIF upload
+    env:
+      SEMGREP_VERSION: "1.189.0"
+      OUT: ${{ github.workspace }}/.semgrep-results # inside the workspace so hashFiles() sees it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # --baseline-commit needs the PR base
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install Semgrep CE
+        run: python -m pip install --disable-pip-version-check "semgrep==${SEMGREP_VERSION}"
+
+      - name: Test project rules
+        run: semgrep --test --metrics=off .semgrep/rules
+
+      - name: Scan
+        id: scan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set +e
+          if [ -n "$BASE_SHA" ]; then
+            .github/scripts/semgrep-scan.sh --baseline "$BASE_SHA" --out "$OUT"
+          else
+            .github/scripts/semgrep-scan.sh --out "$OUT"
+          fi
+          status=$?
+          set -e
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          [ -f "$OUT/summary.md" ] && cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          # 0 = pass, 1 = new ERROR findings (reported, then failed below).
+          [ "$status" -le 1 ] || exit "$status"
+
+      - name: Post results on the PR
+        if: github.event_name == 'pull_request' && !cancelled()
+        # Pull requests from forks get a read-only token; the job summary and
+        # artifact still carry the results.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          marker='<!-- unfade-semgrep-sast -->'
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" -F "body=@$OUT/summary.md" >/dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file "$OUT/summary.md"
+          fi
+
+      - name: Upload SARIF (application code)
+        if: ${{ !cancelled() && hashFiles(format('{0}/app.sarif', env.OUT)) != '' }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ env.OUT }}/app.sarif
+          category: semgrep-app
+      - name: Upload SARIF (all files)
+        if: ${{ !cancelled() && hashFiles(format('{0}/all.sarif', env.OUT)) != '' }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ env.OUT }}/all.sarif
+          category: semgrep-all
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: semgrep-results
+          path: ${{ env.OUT }}
+          retention-days: 30
+
+      - name: Fail on new ERROR findings
+        if: steps.scan.outputs.status == '1'
+        run: |
+          echo "::error::This PR introduces new ERROR-severity Semgrep findings. See the PR comment or job summary."
+          exit 1

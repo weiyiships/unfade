@@ -29,7 +29,7 @@ async function createPhoto(owner: Owner) {
   const [photo] = await testDb()
     .insert(photos)
     .values({
-      originalUrl: "https://blob.example/originals/aunt.jpg",
+      originalUrl: `https://blob.example/originals/${randomUUID()}.jpg`,
       fileName: "aunt.jpg",
       width: 100,
       height: 100,

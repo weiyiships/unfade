@@ -13,6 +13,8 @@ import {
 
 const testDb = setupTestDb();
 
+const BCRYPT_TEST_TIMEOUT = 30_000;
+
 vi.mock("@/lib/db/client", () => ({ getDb: () => testDb() }));
 
 beforeEach(() => {
@@ -124,7 +126,12 @@ describe("POST /api/auth/signup", () => {
   });
 });
 
-describe("POST /api/auth/login", () => {
+// Each login test runs several real cost-12 bcrypt operations (an account's
+// hash, then up to 5 compares). bcryptjs is pure JS, so under a full
+// parallel `npm test` they can take over Vitest's 5-second default (#54). A
+// timed-out test keeps running in the background and breaks the next one,
+// so these get their own budget. BCRYPT_COST stays 12.
+describe("POST /api/auth/login", { timeout: BCRYPT_TEST_TIMEOUT }, () => {
   async function account() {
     const email = freshEmail();
     await signUpAs({ name: "Ada", email, password: "correct horse" });
@@ -203,6 +210,44 @@ describe("JSON only, against login CSRF", () => {
         expect(response.status).toBe(415);
         expect(setCookie(response, USER_COOKIE)).toBeUndefined();
       }
+    },
+  );
+});
+
+describe("logging 500s (#45)", () => {
+  it.each([
+    [
+      "signup",
+      "auth.signup",
+      (email: string) =>
+        signUpAs({ name: "Ada", email, password: "correct horse" }),
+    ],
+    [
+      "login",
+      "auth.login",
+      (email: string) => logInAs({ email, password: "correct horse" }),
+    ],
+  ] as const)(
+    "answers a %s fault with a generic 500 and logs it once without the email or password",
+    async (_label, event, call) => {
+      const email = freshEmail();
+      // A misconfigured server: signing the cookie and keying the rate limit
+      // both need SESSION_SECRET, so they throw.
+      vi.stubEnv("SESSION_SECRET", "");
+      const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const response = await call(email);
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({
+        error: { code: "internal_error", message: "Something went wrong" },
+      });
+      expect(stderr).toHaveBeenCalledTimes(1);
+      const line = String(stderr.mock.calls[0][0]);
+      expect(JSON.parse(line)).toMatchObject({ level: "error", event });
+      expect(line).not.toContain(email);
+      expect(line).not.toContain("correct horse");
+      stderr.mockRestore();
     },
   );
 });

@@ -12,9 +12,14 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
 
 # next.js
 /.next/
+/.next-e2e-*/
 /out/
 
 # production
@@ -48,3 +53,12 @@ CLAUDE.local.md
 # playwright mcp output (console logs and snapshots). Must stay ignored:
 # Tailwind 4 watches non-ignored files, so logs here cause a rebuild loop.
 .playwright-mcp/
+
+# local-restorer (Python): venv, downloaded weights, caches
+local-restorer/.venv/
+local-restorer/weights/
+local-restorer/gfpgan/
+local-restorer/__pycache__/
+
+# semgrep (.github/workflows/semgrep.yml)
+/.semgrep-results/

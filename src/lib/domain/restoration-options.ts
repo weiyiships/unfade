@@ -1,4 +1,5 @@
 import type { RestorationOptions } from "@/lib/validation/restoration-options";
+import { upscaleLabel } from "./image-dimensions";
 
 export type { RestorationOptions };
 
@@ -52,4 +53,35 @@ export function orderOptions(
   return PIPELINE_ORDER.map((kind) => toStep(kind, options)).filter(
     (step): step is RestorationStep => step !== null,
   );
+}
+
+/** The labels of the options a restoration used, in the order they ran (#16). */
+export function describeOptions(options: RestorationOptions): string[] {
+  return orderOptions(options).map((step) =>
+    step.kind === "upscale"
+      ? upscaleLabel(step.factor)
+      : OPTION_LABELS[step.kind],
+  );
+}
+
+/** One-word step names for the pipeline summary (#72). */
+export const STEP_SHORT_LABELS: Record<Exclude<StepKind, "upscale">, string> = {
+  restore: "Restore",
+  faces: "Faces",
+  colorize: "Colorize",
+};
+
+/**
+ * The steps that will run, in the fixed order, e.g.
+ * "Restore → Faces → Upscale 2×" (#72). Null when no step is on.
+ */
+export function pipelineSummary(
+  options: Partial<RestorationOptions>,
+): string | null {
+  const steps = orderOptions(options).map((step) =>
+    step.kind === "upscale"
+      ? upscaleLabel(step.factor)
+      : STEP_SHORT_LABELS[step.kind],
+  );
+  return steps.length > 0 ? steps.join(" → ") : null;
 }
