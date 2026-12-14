@@ -79,8 +79,15 @@ jobs:
         env:
           BASE: ${{ steps.pr.outputs.base }}
         run: |
-          rm -rf .claude .github/claude-review
-          git checkout "$BASE" -- .claude .github/claude-review CLAUDE.md docs/PRD.md
+          for path in .claude .github/claude-review CLAUDE.md docs/PRD.md; do
+            if git cat-file -e "$BASE:$path" 2>/dev/null; then
+              rm -rf "$path"
+              git checkout "$BASE" -- "$path"
+            else
+              # Only for the PR that introduces a path (bootstrap, e.g. #44).
+              echo "::notice::$path is not on the base branch yet; using this PR's version."
+            fi
+          done
           # The reviewer needs the project's agents (and its hook scripts, in
           # case frontmatter hooks run), but not the project settings: their
           # allow list pre-approves `git add`, `git commit`, and npm scripts.
@@ -88,7 +95,7 @@ jobs:
           # Structured output needs the StructuredOutput tool in the agent's
           # tools list. Bootstrap for base commits older than #44.
           grep -q '^tools:.*StructuredOutput' .claude/agents/code-reviewer.md \
-            || sed -i 's/^tools: \(.*\)$/tools: \1, StructuredOutput/' .claude/agents/code-reviewer.md
+            || perl -pi -e 's/^(tools: .*)$/$1, StructuredOutput/' .claude/agents/code-reviewer.md
           git diff --quiet "$BASE" HEAD -- .claude CLAUDE.md docs/PRD.md .github/claude-review \
             || echo "::notice::This PR changes the review rules; it was reviewed with the base branch's versions."
 
