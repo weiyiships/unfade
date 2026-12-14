@@ -4,12 +4,13 @@
 
 ## What happens on a PR
 
-| Event                                                          | Result                                                 |
-| -------------------------------------------------------------- | ------------------------------------------------------ |
-| PR opened, reopened, or a new commit pushed (`synchronize`)    | Review round N+1 is posted                             |
-| Draft PR marked **Ready for review**                           | Review round is posted (drafts are skipped until then) |
-| PR from a fork                                                 | Skipped: secrets never reach fork code                 |
-| Actions → Claude PR review → **Run workflow** with a PR number | Review round on that PR (for re-runs and verification) |
+| Event                                                          | Result                                                                                                                                                                                |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PR opened, reopened, or a new commit pushed (`synchronize`)    | Review round N+1 is posted                                                                                                                                                            |
+| Draft PR marked **Ready for review**                           | Review round is posted (drafts are skipped until then)                                                                                                                                |
+| PR from a fork                                                 | Skipped: secrets never reach fork code                                                                                                                                                |
+| Dependabot PR                                                  | Skipped with a warning, unless the API key is also added as a Dependabot secret (Settings → Secrets and variables → Dependabot), because Dependabot PRs don't receive Actions secrets |
+| Actions → Claude PR review → **Run workflow** with a PR number | Review round on that PR (for re-runs and verification)                                                                                                                                |
 
 Two jobs, so the AI never holds a token that can write:
 
