@@ -114,7 +114,7 @@ rules:
       - pattern: import { $...X } from "@google/generative-ai"
     metadata:
       category: security
-      references: [CLAUDE.md#architecture-decisions]
+      references: [docs/claude/architecture.md#architecture-decisions]
 
   - id: unfade-jwt-weak-or-missing-audience
     message: >-

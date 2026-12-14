@@ -122,7 +122,7 @@ Return the comment URL(s) and a list the orchestrator can pass straight to the W
 - Naming conventions, code organization, function complexity, duplication
 - Test quality, edge cases, mock usage, test isolation
 - Dependency changes: necessity, license, size, maintenance
-- Documentation: CLAUDE.md updated in the same PR when an architecture decision changes
+- Documentation: `docs/claude/architecture.md` updated in the same PR when an architecture decision changes, and `docs/claude/security.md` when a protection is added, removed, or weakened
 
 ## Constraints
 

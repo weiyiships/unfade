@@ -1,6 +1,6 @@
 # Multi-agent workflow: Writer/Reviewer, security, and SAST
 
-How Unfade changes move from an issue to a merge-ready pull request with Claude Code subagents. CLAUDE.md "Agent delegation" has the rules; this file has the procedure, the reasons, and the evidence each step leaves on the PR.
+Imported by `CLAUDE.md`. How Unfade changes move from an issue to a merge-ready pull request with Claude Code subagents: the delegation rules ("Agent delegation"), then the procedure, the reasons, and the evidence each step leaves on the PR.
 
 ## Sources
 
@@ -10,7 +10,42 @@ How Unfade changes move from an issue to a merge-ready pull request with Claude 
 - **Agent definitions**: adapted from [VoltAgent/awesome-claude-code-subagents](https://github.com/VoltAgent/awesome-claude-code-subagents) at commit `d58092e` (MIT). Each file names its source at the bottom.
 - **Subagent format**: Claude Code sub-agents documentation (<https://code.claude.com/docs/en/sub-agents>). Only `name` and `description` are required; `tools` takes bare tool names, so per-command Bash limits are enforced with frontmatter `PreToolUse` hooks.
 
-## Roles
+## Agent delegation
+
+Subagents live in `.claude/agents/`.
+
+**Roles.** The main session orchestrates: it picks agents, relays findings, and does outward-facing steps (push, `gh pr create`) only with the user's OK. **Writers** (`backend-developer`, `frontend-developer`, `debugger`, `test-automator`, `performance-engineer`) change code and commit locally. **Reviewers** (`code-reviewer`, `security-auditor`, `architect-reviewer`, `penetration-tester`) are read-only and post findings as PR comments. `ui-designer` is a read-only advisor whose spec goes to the Writer.
+
+**Which agents, by task.** One Writer per task. Add an optional agent only when its trigger applies.
+
+| Task                                                                   | Writer (mandatory)                                                                            | Mandatory reviewers                                                                                    | Optional, only when triggered                                       |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| API route, server action, `src/lib`, provider, cron, `local-restorer/` | `backend-developer`                                                                           | `code-reviewer`; `security-auditor` if it touches a security area below                                | `architect-reviewer` (architecture trigger)                         |
+| UI: page, component, client hook, styling, UI e2e                      | `frontend-developer`                                                                          | `code-reviewer`; `security-auditor` if it touches a security area below                                | `ui-designer` before a new screen, interaction pattern, or redesign |
+| Full-stack feature                                                     | `backend-developer` for the API first, then `frontend-developer` (one at a time, same branch) | `code-reviewer`; `security-auditor` if it touches a security area below                                | `ui-designer`, `architect-reviewer`                                 |
+| Bug with unknown cause, failing CI                                     | `debugger`                                                                                    | `code-reviewer`; `security-auditor` if the bug is in a security area                                   |                                                                     |
+| Schema or migration change                                             | `backend-developer`                                                                           | `code-reviewer`, `architect-reviewer`, `security-auditor` if ownership or personal data columns change | `performance-engineer` for index or query-plan work                 |
+| Tests only                                                             | `test-automator`                                                                              | `code-reviewer`                                                                                        |                                                                     |
+| Measured performance task                                              | `performance-engineer`                                                                        | `code-reviewer`                                                                                        | `architect-reviewer` if a cache, queue, or service is proposed      |
+| New dependency or external service (after the user approves it)        | the task's Writer                                                                             | `code-reviewer`, `security-auditor`, `architect-reviewer`                                              |                                                                     |
+| Security fix                                                           | the Writer for that layer                                                                     | `code-reviewer`, `security-auditor`                                                                    | `penetration-tester` (below)                                        |
+| Docs only, no code                                                     | none (main session)                                                                           | none                                                                                                   | `code-reviewer` on request                                          |
+
+- **Security areas** (`security-auditor` is mandatory): authentication, sessions and cookies, authorization and ownership queries, input validation or Zod schemas at a boundary, API routes, uploads and Blob storage, secrets and env, rate limits, cron or test-only routes, the provider adapter, dependencies, `.github/workflows`.
+- **Architecture trigger** (`architect-reviewer`): a change to an architecture decision (`docs/claude/architecture.md`), the provider interface, the upload, storage, or ownership design, `src/lib` layering, or a new runtime dependency or service.
+- **`penetration-tester`**: only when `security-auditor` recommends it for a HIGH or MEDIUM finding **and** the user authorizes it in the session. Only against the orchestrator's offline local server (PGlite, fake store, fake provider). Never against a deployment, preview, tunnel, provider, or third party.
+
+**Rules.**
+
+- The Reviewer runs in its own context on the pushed PR, reads the diff with `gh pr diff`, and posts a C.L.E.A.R. review (Context, Logic, Evidence, Architecture, Risk; course Week 11 definition) as a PR comment, round by round. **This runs automatically**: `.github/workflows/claude-review.yml` runs `code-reviewer` on every non-draft PR open, push, or ready-for-review, with read-only tools, and a separate job posts the comment and a Writer/Reviewer evidence record (`docs/claude/ci-code-review.md`). Delegate to `code-reviewer` locally only when CI can't run it (for example, no secret is configured), and don't do both for the same commit.
+- Reviewers never modify code, commit, approve, or merge. All remediation goes back to a Writer with the exact finding ids (`CR-n`, `SEC-n`, `AR-n`, `PT-n`), and then the Reviewer re-reviews the new SHA. Stop and ask the user if a finding survives two rounds.
+- Writers never push, post to GitHub, add dependencies, or edit `.claude/`, `.github/`, or `.semgrep/`. Hooks enforce this.
+- Don't double up: no second reviewer for the same concern, and no agent for a trivial change the main session can make directly (docs, a one-line config fix). Don't run read-only reviewers before the PR exists, except `architect-reviewer` on a plan.
+- Dependency scanning (`npm audit`) and Semgrep SAST run on every PR, and Dependabot opens upgrade PRs; their gates and rules are in "Dependency scanning: npm audit" and "SAST: Semgrep Community Edition" below.
+- The PR template's AI disclosure is filled from evidence: the AI share from `.github/scripts/ai-contribution.sh` with its method, the tool and models, the Writer and Reviewer identities, links to the audit and SAST comments, and real test results. Never fabricate a result, a percentage, or a human approval. "Human review" stays "Pending" until a team member reviews.
+- A human team member reviews every PR before merge (C.L.E.A.R. step 4).
+
+## Agent tools and models
 
 | Agent                  | Role                                                        | Tools                               | Bash profile | Model  | Posts to the PR                                 |
 | ---------------------- | ----------------------------------------------------------- | ----------------------------------- | ------------ | ------ | ----------------------------------------------- |
@@ -49,7 +84,7 @@ Frontmatter hooks of project agents run only after the workspace trust dialog ha
 
 The main session is the **orchestrator**. It delegates, relays findings, and does the outward-facing steps (push, open the PR) only after the user approves them.
 
-1. **Plan.** Read the issue. Pick the Writer from the CLAUDE.md matrix. For a new screen, ask `ui-designer` for a spec first; for an architecture change, ask `architect-reviewer` to review the plan first.
+1. **Plan.** Read the issue. Pick the Writer from the matrix in "Agent delegation". For a new screen, ask `ui-designer` for a spec first; for an architecture change, ask `architect-reviewer` to review the plan first.
 2. **Write.** Create the branch `<type>/<issue>-<description>` off `main`. Delegate to the Writer with the issue number, the acceptance criteria, and any spec. The Writer works test-first, runs the definition of done, commits locally, and returns a handoff.
 3. **Open the PR.** With the user's OK: `git push -u origin <branch>`, then `gh pr create --base main` with `.github/pull_request_template.md` filled from evidence. Request review from the human teammate. Fields not known yet say "Pending".
 4. **Automated checks run on the PR**: CI (lint, format, typecheck, db:check, coverage, e2e) and Semgrep SAST, which posts the "Semgrep CE (SAST) results" comment and uploads SARIF.
@@ -94,7 +129,7 @@ The `dependency-audit` job in `.github/workflows/ci.yml` runs on every pull requ
 | Any dependency, high or worse              | `npm audit --audit-level=high`                | Dev tools run in CI and on developers' machines                                                                                                                                                                                      |
 | Registry signatures and attestations       | `npm audit signatures`                        | Tampered packages. An invalid signature fails; a registry key the npm client can't fetch (`EMISSINGSIGNATUREKEY`, seen intermittently on an unchanged lockfile) is retried 3 times, then reported as ⚠️ unverifiable without failing |
 
-All advisories, including the ones below the gates, go to the job summary, to an `npm audit` PR comment that is updated in place, and to a 30-day artifact. The job never runs `npm audit fix`; a fix is a dependency PR the team approves (CLAUDE.md Do's), reviewed by `security-auditor`. Check the suggested fix version: npm can propose a major _downgrade_. For example, on 2026-12-14 it proposed `drizzle-kit@0.18.1` for the moderate `esbuild` advisory in dev dependencies.
+All advisories, including the ones below the gates, go to the job summary, to an `npm audit` PR comment that is updated in place, and to a 30-day artifact. The job never runs `npm audit fix`; upgrades are dependency PRs the team approves (CLAUDE.md Do's), reviewed by `security-auditor`. Check the suggested fix version: npm can propose a major _downgrade_. For example, on 2026-12-14 it proposed `drizzle-kit@0.18.1` for the moderate `esbuild` advisory in dev dependencies.
 
 **Dependabot** (`.github/dependabot.yml`) opens the upgrade PRs:
 
@@ -111,9 +146,9 @@ Each Dependabot PR runs the same CI, dependency audit, and Semgrep, and needs a 
   - all tracked files: `.semgrep/rules/unfade.yml`, `p/secrets`, `p/github-actions`, `p/dockerfile`
   - application code without tests and e2e: `p/owasp-top-ten`, `p/typescript`, `p/react`, `p/nextjs`, `p/nodejsscan`, `p/jwt`, `p/python`
 
-  Each pass runs once on the whole repo and once diff-aware against the PR base (`--baseline-commit`). **Only new ERROR-severity findings fail the check.** Existing findings are reported for triage. Results go to one PR comment that is updated in place, the job summary, the Security tab (SARIF), and a 30-day artifact. Comments show rule, severity, location, and message only, never the matched text, so a detected secret isn't repeated.
+  Each pass runs once on the whole repo and once diff-aware against the PR base (`--baseline-commit`). **Only new ERROR-severity findings fail the check.** Existing findings are reported for triage. `security-auditor` triages new findings. Results go to one PR comment that is updated in place, the job summary, the Security tab (SARIF), and a 30-day artifact. Comments show rule, severity, location, and message only, never the matched text, so a detected secret isn't repeated.
 
-- **Project rules** (`.semgrep/rules/unfade.yml`, tested by `unfade.fixture.ts`): edge runtime, `sql.raw` with values, server env in `"use client"` modules, console logging, `decodeJwt`, `jwtVerify` without an audience, and provider SDKs outside the adapter. Each maps to a CLAUDE.md rule.
+- **Project rules** (`.semgrep/rules/unfade.yml`, tested by `unfade.fixture.ts`): edge runtime, `sql.raw` with values, server env in `"use client"` modules, console logging, `decodeJwt`, `jwtVerify` without an audience, and provider SDKs outside the adapter. Each maps to a rule in CLAUDE.md or `docs/claude/architecture.md`.
 - **Ignored paths**: `.semgrepignore` (dependencies, build output, generated files, the restorer's venv and weights, rule fixtures, agent worktrees).
 - **Suppressing a finding**: only for a triaged false positive, with `// nosemgrep: <rule-id> -- <reason>` on the line, added by a Writer and accepted by the security-auditor. Never add a path to `.semgrepignore` to hide a finding.
 

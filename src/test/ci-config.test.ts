@@ -24,7 +24,7 @@ describe("npm scripts", () => {
 });
 
 describe("Vitest coverage", () => {
-  it("fails below 70% of lines (CLAUDE.md testing strategy)", () => {
+  it("fails below 70% of lines (docs/claude/testing.md)", () => {
     expect(read("vitest.config.ts")).toMatch(
       /thresholds:\s*{\s*lines:\s*70\s*}/,
     );

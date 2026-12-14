@@ -36,4 +36,4 @@ Other docs (`docs/claude/*`, future `docs/api/*`) are linked, not imported, so t
 - Use subagents (Explore) for broad searches so only the conclusion comes back, not file dumps.
 - Run single tests (`npx vitest run <file>` or `-t "<name>"`) instead of the full suite while iterating.
 - Don't paste full provider API responses or Playwright traces into the chat; summarize or point to the file.
-- Record lasting decisions in `CLAUDE.md` (Architecture decisions) instead of relying on chat history.
+- Record lasting decisions in `docs/claude/architecture.md` (Architecture decisions, imported by `CLAUDE.md`) instead of relying on chat history.
