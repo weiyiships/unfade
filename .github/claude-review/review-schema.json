@@ -1,0 +1,160 @@
+{
+  "title": "C.L.E.A.R. review returned by the code-reviewer agent in CI",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict",
+    "summary",
+    "strengths",
+    "clear",
+    "acceptance_criteria",
+    "checks",
+    "previous_findings",
+    "disclosure_notes"
+  ],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": ["changes_requested_by_agent", "no_blocking_findings"],
+      "description": "changes_requested_by_agent if any finding is blocking."
+    },
+    "summary": {
+      "type": "string",
+      "description": "1-3 sentences: what the PR does and the overall assessment."
+    },
+    "strengths": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string"
+      },
+      "description": "Specific strengths, each citing file or file:line."
+    },
+    "clear": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["context", "logic", "evidence", "architecture", "risk"],
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/findings"
+        },
+        "logic": {
+          "$ref": "#/$defs/findings"
+        },
+        "evidence": {
+          "$ref": "#/$defs/findings"
+        },
+        "architecture": {
+          "$ref": "#/$defs/findings"
+        },
+        "risk": {
+          "$ref": "#/$defs/findings"
+        }
+      }
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "status", "evidence"],
+        "properties": {
+          "criterion": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["met", "partly_met", "not_met", "not_applicable"]
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "string",
+      "description": "Summary of gh pr checks at review time, with each check's state."
+    },
+    "previous_findings": {
+      "type": "array",
+      "description": "Round 2+: status of every CR-n finding from earlier code-reviewer comments.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "evidence"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^CR-[0-9]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["fixed", "still_open", "disputed", "no_longer_applicable"]
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "disclosure_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Problems with the PR body's AI disclosure: missing fields, or claims the diff or checks contradict. Empty if none."
+    }
+  },
+  "$defs": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "blocking",
+          "path",
+          "line",
+          "title",
+          "detail",
+          "fix"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^CR-[0-9]+$"
+          },
+          "label": {
+            "type": "string",
+            "enum": ["issue", "suggestion", "question", "nitpick", "praise"]
+          },
+          "blocking": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string",
+            "description": "Repo-relative path, or empty for PR-level findings."
+          },
+          "line": {
+            "type": ["integer", "null"],
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "description": "What is wrong, why (CLAUDE.md rule or PRD section), and the evidence: quoted line or command output."
+          },
+          "fix": {
+            "type": "string",
+            "description": "The required change, as behavior. Empty for praise."
+          }
+        }
+      }
+    }
+  }
+}

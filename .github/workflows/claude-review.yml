@@ -1,76 +1,240 @@
 name: Claude PR review
 
-# Automatic AI review on every non-draft PR, using the same checklist as the
-# local review skill (.claude/skills/review/SKILL.md). It only reads code and
-# posts comments; CI (ci.yml) still owns lint, typecheck, and tests.
+# Runs the repo's code-reviewer agent (.claude/agents/code-reviewer.md) on every
+# non-draft pull request and posts a C.L.E.A.R. review comment. This is the
+# Reviewer step of the Writer/Reviewer workflow (CLAUDE.md "Agent delegation").
+# Setup, secrets, permissions, and verification: docs/claude/ci-code-review.md.
 #
-# Setup (repo admin, once):
-#   1. Install the Claude GitHub App: run /install-github-app in Claude Code,
-#      or install https://github.com/apps/claude on this repo.
-#   2. Add the repo secret ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN and
-#      switch the auth input below).
-#
-# Fork PRs are skipped (allow_fork_prs defaults to false), so secrets never
-# reach untrusted code.
+# Two jobs, so the AI never holds a token that can write:
+#   review   runs Claude headless as the code-reviewer agent with read-only tools
+#            and a read-only GITHUB_TOKEN; returns JSON (review-schema.json)
+#   publish  no Claude, no PR code: renders that JSON with a script from the base
+#            branch and posts it as a PR comment, with a Writer/Reviewer evidence
+#            record. It never approves, requests changes, merges, or closes.
 
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number to review"
+        required: true
+        type: number
+
+permissions:
+  contents: read
 
 concurrency:
-  group: claude-review-${{ github.event.pull_request.number }}
+  group: claude-review-${{ github.event.pull_request.number || inputs.pr }}
   cancel-in-progress: true
+
+env:
+  CLAUDE_CODE_VERSION: "2.1.346"
 
 jobs:
   review:
-    if: github.event.pull_request.draft == false
+    # Draft PRs wait for "ready for review". Fork PRs never get secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
-      pull-requests: write
-      id-token: write
+      pull-requests: read
+      issues: read
+      checks: read
+      statuses: read
+      actions: read
+    outputs:
+      reviewed: ${{ steps.claude.outputs.reviewed }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Resolve the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: |
+          gh pr view "$PR" --repo "$REPO" --json number,headRefOid,baseRefOid,isCrossRepository,isDraft,state > pr.json
+          jq -e '.isCrossRepository == false' pr.json >/dev/null || { echo "::error::Fork PRs are not reviewed (secrets would reach untrusted code)."; exit 1; }
+          jq -e '.state == "OPEN"' pr.json >/dev/null || { echo "::error::PR #$PR is not open."; exit 1; }
+          {
+            echo "number=$(jq -r .number pr.json)"
+            echo "head=$(jq -r .headRefOid pr.json)"
+            echo "base=$(jq -r .baseRefOid pr.json)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.pr.outputs.head }}
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: anthropics/claude-code-action@v1
+      - name: Use the base branch's review rules
+        # A PR must not be able to rewrite its own reviewer: the agent, the
+        # prompt, the schema, CLAUDE.md, and the PRD come from the base commit.
+        env:
+          BASE: ${{ steps.pr.outputs.base }}
+        run: |
+          rm -rf .claude .github/claude-review
+          git checkout "$BASE" -- .claude .github/claude-review CLAUDE.md docs/PRD.md
+          # The reviewer needs the project's agents (and its hook scripts, in
+          # case frontmatter hooks run), but not the project settings: their
+          # allow list pre-approves `git add`, `git commit`, and npm scripts.
+          rm -f .claude/settings.json .claude/settings.local.json
+          # Structured output needs the StructuredOutput tool in the agent's
+          # tools list. Bootstrap for base commits older than #44.
+          grep -q '^tools:.*StructuredOutput' .claude/agents/code-reviewer.md \
+            || sed -i 's/^tools: \(.*\)$/tools: \1, StructuredOutput/' .claude/agents/code-reviewer.md
+          git diff --quiet "$BASE" HEAD -- .claude CLAUDE.md docs/PRD.md .github/claude-review \
+            || echo "::notice::This PR changes the review rules; it was reviewed with the base branch's versions."
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          use_sticky_comment: true
-          prompt: |
-            REPO: ${{ github.repository }}
-            PR NUMBER: ${{ github.event.pull_request.number }}
-            BASE: origin/${{ github.base_ref }}
+          node-version: 22
 
-            Review this pull request. The PR branch is checked out in the
-            working directory, and CLAUDE.md and docs/PRD.md are the rules.
+      - name: Install Claude Code
+        run: npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
-            Follow the checklist in .claude/skills/review/SKILL.md (sections
-            "Check each area" and "Check every finding before you report it"),
-            with these CI differences:
-            - Do not run npm, tests, or builds. The CI workflow runs lint,
-              format, typecheck, db:check, and tests; read their status with
-              `gh pr checks` instead.
-            - Read the diff with `gh pr diff` and changed files with the Read
-              tool. Use `git log --oneline origin/${{ github.base_ref }}..HEAD`
-              to check commit order and messages.
-            - Only report findings you confirmed by reading the exact line.
+      - name: Run the code-reviewer agent
+        id: claude
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }} # read-only (see job permissions)
+          DISABLE_AUTOUPDATER: "1"
+          DISABLE_TELEMETRY: "1"
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head }}
+          BASE_SHA: ${{ steps.pr.outputs.base }}
+          EVENT: ${{ github.event_name == 'workflow_dispatch' && 'workflow_dispatch' || format('pull_request.{0}', github.event.action) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          MAX_USD: ${{ vars.CLAUDE_REVIEW_MAX_USD || '5' }}
+        run: |
+          mkdir -p out
+          if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::warning::No ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN secret; skipping the AI review. See docs/claude/ci-code-review.md."
+            echo "reviewed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
-            Output, using GitHub comments only (no other messages):
-            1. For each confirmed finding, post an inline comment with
-               `mcp__github_inline_comment__create_inline_comment`
-               (confirmed: true), starting with its severity:
-               🔴 Blocking, 🟡 Should fix, or 🟢 Nit.
-            2. Post one top-level comment with `gh pr comment` containing:
-               scope, strengths (2-4, with file:line), findings grouped by
-               severity ("None." for empty groups), the acceptance criteria
-               table if a linked issue has criteria, and the verdict
-               `Ready to merge: Yes | With fixes | No` with a 1-2 sentence
-               reason.
-            Never approve, request changes, merge, or close the PR.
-          claude_args: |
-            --max-turns 40
-            --permission-mode default
-            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(git log:*),Bash(git diff:*),Bash(git show:*)"
+          # Round = earlier code-reviewer comments + 1.
+          prior=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.body | startswith("<!-- agent-review:code-reviewer "))] | length' | awk '{s+=$1} END {print s+0}')
+          round=$((prior + 1))
+
+          prompt=$(sed -e "s|{{REPO}}|$REPO|g" -e "s|{{PR}}|$PR|g" -e "s|{{ROUND}}|$round|g" \
+                       -e "s|{{HEAD_SHA}}|$HEAD_SHA|g" -e "s|{{BASE_SHA}}|$BASE_SHA|g" .github/claude-review/prompt.md)
+
+          # Least privilege. The agent's frontmatter already limits it to
+          # Read, Grep, Glob, Bash. Frontmatter hooks may not run in a headless
+          # workspace, so here: project settings were removed above, dontAsk
+          # denies anything not allowed below, and writes are denied outright
+          # (deny wins over allow). The GitHub token is read-only too.
+          allowed="Read,Grep,Glob,StructuredOutput"
+          allowed+=",Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh issue view:*)"
+          allowed+=",Bash(gh api repos/$REPO/issues/$PR/comments:*),Bash(gh api repos/$REPO/pulls/$PR/comments:*)"
+          allowed+=",Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(git rev-parse:*),Bash(git ls-files:*)"
+          denied="Edit,Write,NotebookEdit,Agent,WebFetch,WebSearch"
+          denied+=",Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr edit:*)"
+          denied+=",Bash(git push:*),Bash(git commit:*),Bash(git add:*),Bash(git checkout:*),Bash(git switch:*),Bash(git restore:*),Bash(git reset:*),Bash(git stash:*)"
+          denied+=",Bash(npm:*),Bash(npx:*),Bash(curl:*),Bash(wget:*)"
+
+          set +e
+          claude -p "$prompt" \
+            --agent code-reviewer \
+            --strict-mcp-config \
+            --permission-mode dontAsk \
+            --allowedTools "$allowed" \
+            --disallowedTools "$denied" \
+            --json-schema "$(cat .github/claude-review/review-schema.json)" \
+            --output-format json \
+            --max-turns 40 \
+            --max-budget-usd "$MAX_USD" \
+            --no-session-persistence \
+            > out/result.json 2> out/claude-stderr.log
+          status=$?
+          set -e
+          jq '{subtype, is_error, num_turns, total_cost_usd, models: (.modelUsage // {} | keys), has_review: (.structured_output != null)}' out/result.json || true
+
+          jq -n --arg repo "$REPO" --argjson pr "$PR" --argjson round "$round" \
+            --arg head "$HEAD_SHA" --arg base "$BASE_SHA" --arg event "$EVENT" \
+            --arg run_url "$RUN_URL" --arg run_id "$RUN_ID" \
+            --arg cc "$(claude --version | awk '{print $1}')" \
+            --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{repo:$repo, pr:$pr, round:$round, head_sha:$head, base_sha:$base, event:$event,
+              run_url:$run_url, run_id:$run_id, claude_code_version:$cc, reviewed_at:$at}' > out/meta.json
+
+          if [ "$status" -ne 0 ] || ! jq -e '.is_error != true and .structured_output != null' out/result.json >/dev/null; then
+            echo "::error::The code-reviewer run produced no valid review (exit $status). See out/claude-stderr.log in the artifact."
+            exit 1
+          fi
+          echo "reviewed=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.claude.outputs.reviewed != 'false' }}
+        with:
+          name: claude-review
+          path: out/
+          retention-days: 90
+
+  publish:
+    needs: review
+    if: needs.review.outputs.reviewed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # the review comment; nothing else
+    steps:
+      - name: Check out the publisher from the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: true # the bootstrap step fetches; no push permission
+      - name: Bootstrap (publisher not on the base branch yet)
+        # Only true for the PR that introduces this workflow (#44). Afterwards
+        # the base branch always has the script.
+        if: hashFiles('.github/scripts/claude-review-render.py') == ''
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          echo "::notice::Publisher missing on the base branch; using the PR's copy (bootstrap only)."
+          git fetch --depth 1 origin "$HEAD"
+          git checkout FETCH_HEAD -- .github/scripts/claude-review-render.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: claude-review
+          path: out
+      - name: Render and post the C.L.E.A.R. review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          pr=$(jq -r .pr out/meta.json)
+          gh pr view "$pr" --repo "$REPO" --json body --jq '.body // ""' > out/pr-body.md
+          python3 -I .github/scripts/claude-review-render.py \
+            --result out/result.json --meta out/meta.json --pr-body out/pr-body.md \
+            --out-md out/comment.md --out-evidence out/evidence.json
+          # One new comment per round, so every round stays visible as evidence.
+          url=$(gh pr comment "$pr" --repo "$REPO" --body-file out/comment.md)
+          echo "Posted $url"
+          jq --arg url "$url" '. + {comment_url: $url}' out/evidence.json > out/evidence-final.json
+          {
+            echo "### code-reviewer: round $(jq -r .round out/meta.json) on PR #$pr"
+            echo "$url"
+            echo '```json'
+            cat out/evidence-final.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: claude-review-evidence
+          path: out/evidence-final.json
+          retention-days: 90

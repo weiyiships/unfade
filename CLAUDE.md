@@ -47,6 +47,7 @@ npm run db:check       # fail if schema.ts and drizzle/ migrations disagree (run
 semgrep --test --metrics=off .semgrep/rules                # test the project Semgrep rules
 .github/scripts/ai-contribution.sh origin/main HEAD        # AI share estimate for the PR template
 bash .claude/hooks/tests/agent-bash-guard.test.sh          # test the agent permission hooks
+python3 -I .github/scripts/review-evidence.py --repo weiyiships/unfade <pr>...   # Writer/Reviewer evidence from GitHub
 ```
 
 Definition of done for any task: `npm run lint && npm run format:check && npm run typecheck && npm test` passes.
@@ -125,7 +126,7 @@ Subagents live in `.claude/agents/`. The procedure, the enforcement hooks, and t
 
 **Rules.**
 
-- The Reviewer runs in its own subagent context on the pushed PR, reads the diff with `gh pr diff`, and posts a C.L.E.A.R. review (Context, Logic, Evidence, Architecture, Risk; course Week 11 definition) as a PR comment, round by round.
+- The Reviewer runs in its own context on the pushed PR, reads the diff with `gh pr diff`, and posts a C.L.E.A.R. review (Context, Logic, Evidence, Architecture, Risk; course Week 11 definition) as a PR comment, round by round. **This runs automatically**: `.github/workflows/claude-review.yml` runs `code-reviewer` on every non-draft PR open, push, or ready-for-review, with read-only tools, and a separate job posts the comment and a Writer/Reviewer evidence record (`docs/claude/ci-code-review.md`). Delegate to `code-reviewer` locally only when CI can't run it (for example, no secret is configured), and don't do both for the same commit.
 - Reviewers never modify code, commit, approve, or merge. All remediation goes back to a Writer with the exact finding ids (`CR-n`, `SEC-n`, `AR-n`, `PT-n`), and then the Reviewer re-reviews the new SHA. Stop and ask the user if a finding survives two rounds.
 - Writers never push, post to GitHub, add dependencies, or edit `.claude/`, `.github/`, or `.semgrep/`. Hooks enforce this.
 - Don't double up: no second reviewer for the same concern, and no agent for a trivial change the main session can make directly (docs, a one-line config fix). Don't run read-only reviewers before the PR exists, except `architect-reviewer` on a plan.
