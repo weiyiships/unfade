@@ -1,0 +1,21 @@
+# Paths Semgrep CE does not scan (see .github/workflows/semgrep.yml).
+# Dependencies, build output, and generated files
+node_modules/
+.next/
+.next-e2e-*/
+coverage/
+test-results/
+playwright-report/
+package-lock.json
+drizzle/meta/
+next-env.d.ts
+*.tsbuildinfo
+# Python restorer: virtualenv, model weights, and the vendored GFPGAN package
+local-restorer/.venv/
+local-restorer/weights/
+local-restorer/gfpgan/
+# Rule fixtures intentionally contain violations (run with semgrep --test)
+.semgrep/
+# Agent worktrees are copies of the repo
+.claude/worktrees/
+.semgrep-results/
