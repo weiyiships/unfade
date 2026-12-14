@@ -22,5 +22,9 @@ check deny .github/workflows/semgrep.yml
 check deny .github/pull_request_template.md
 check deny .semgrep/rules/unfade.yml
 check deny .semgrepignore
+check deny .githooks/pre-commit
+check deny .githooks/tests/pre-commit.test.sh
+check deny .gitleaks.toml
+check deny .gitleaksignore
 echo "agent-edit-guard: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

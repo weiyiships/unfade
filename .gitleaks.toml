@@ -1,0 +1,13 @@
+# Gitleaks config (#102), used by the pre-commit hook (.githooks/pre-commit)
+# and the secret-scan CI job (.github/workflows/secret-scan.yml).
+#
+# It extends Gitleaks' default rules and adds nothing else. Handle a false
+# positive as narrowly as possible (docs/secret-scanning.md):
+#   1. a `gitleaks:allow` comment on the line, for a test or example value;
+#   2. its fingerprint in .gitleaksignore, for a finding already in history.
+# Add an allowlist here only for a whole class of files that can never hold a
+# real secret, with the reason, and have security-auditor review it.
+title = "Unfade"
+
+[extend]
+useDefault = true

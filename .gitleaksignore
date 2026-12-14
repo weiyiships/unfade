@@ -1,0 +1,7 @@
+# Gitleaks findings triaged as false positives (#102). One fingerprint per line:
+# <commit>:<file>:<rule>:<line>. Add one only after checking the value is not a
+# real credential, and say why. Never list a real secret here: rotate it.
+#
+# CRON_SECRET test constants in unit tests (also marked gitleaks:allow inline).
+f6c4a370802dddcdeed5e8c4b7d8cf6fe479acdb:src/lib/cron/cron-auth.test.ts:generic-api-key:4
+f6c4a370802dddcdeed5e8c4b7d8cf6fe479acdb:src/lib/cleanup/cleanup-route.test.ts:generic-api-key:15

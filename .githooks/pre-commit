@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Pre-commit secret scan (#102): runs Gitleaks on the staged changes only and
+# blocks the commit if it finds a secret. Install once per clone, which also
+# covers every worktree of that clone:
+#   brew install gitleaks
+#   npm run hooks:install        # git config core.hooksPath .githooks
+# Setup, findings, and false positives: docs/secret-scanning.md.
+# CI scans every PR's commits as well, so skipping this hook doesn't skip the
+# check; it only finds the secret after it has been pushed.
+set -euo pipefail
+
+gitleaks="${GITLEAKS_BIN:-gitleaks}"
+
+if ! command -v "$gitleaks" >/dev/null 2>&1; then
+  cat >&2 <<'EOF'
+pre-commit: gitleaks is not installed, so the staged changes can't be checked
+for secrets. Install it, then commit again:
+  brew install gitleaks
+See docs/secret-scanning.md.
+EOF
+  exit 1
+fi
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+if ! "$gitleaks" git --pre-commit --staged --redact --no-banner \
+  --config .gitleaks.toml --verbose .; then
+  cat >&2 <<'EOF'
+
+pre-commit: Gitleaks found a possible secret in the staged changes (shown
+redacted above). The commit was blocked.
+  - Real secret: unstage it, move it to .env.local or the platform's secret
+    settings, and rotate it if it was ever shared or pushed.
+  - False positive: see "False positives" in docs/secret-scanning.md.
+EOF
+  exit 1
+fi

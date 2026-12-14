@@ -152,10 +152,14 @@ Gaps:
 
 Implemented:
 
+- Gitleaks pre-commit hook: scans the staged changes and blocks the commit on a finding, redacted; fails closed if Gitleaks is missing (`.githooks/pre-commit`, tested by `.githooks/tests/pre-commit.test.sh`; setup in `docs/secret-scanning.md`).
+- Gitleaks in CI: the "Secret scan" workflow scans each PR's commits and each push to main with a pinned, sha256-verified release (`.github/workflows/secret-scan.yml`). Config: `.gitleaks.toml`, triaged false positives in `.gitleaksignore`.
+- Writer agents can't edit the hook or config, change `core.hooksPath`, or commit with `--no-verify` (`.claude/hooks/agent-edit-guard.sh`, `agent-bash-guard.sh`).
 - Semgrep `p/secrets` scans all tracked files on every PR, and its comment never repeats the matched text.
 - `.env*` files are gitignored and blocked for agents (`.claude/hooks/protect-files.sh`, `agent-bash-guard.sh`).
 - The local restorer compares its bearer token with `hmac.compare_digest` (`local-restorer/server.py`).
 
 Gaps:
 
-- No pre-commit secret scan: a secret is caught only after it is pushed. Gitleaks is tracked in #102.
+- The pre-commit hook is opt-in per clone (`npm run hooks:install`) and can be skipped with `git commit --no-verify` by a person; nothing verifies that a partner installed it. CI then catches the secret only after it is pushed, when it must be rotated.
+- CI scans each PR's commits, not the whole history; a full-history scan runs only on manual `workflow_dispatch`.
