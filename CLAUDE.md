@@ -47,6 +47,8 @@ npm run db:check       # fail if schema.ts and drizzle/ migrations disagree (run
 semgrep --test --metrics=off .semgrep/rules                # test the project Semgrep rules
 .github/scripts/ai-contribution.sh origin/main HEAD        # AI share estimate for the PR template
 bash .claude/hooks/tests/agent-bash-guard.test.sh          # test the agent permission hooks
+npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high && npm audit signatures   # dependency gates, as in CI
+python3 -I .github/scripts/review-evidence.py --repo weiyiships/unfade <pr>...   # Writer/Reviewer evidence from GitHub
 ```
 
 Definition of done for any task: `npm run lint && npm run format:check && npm run typecheck && npm test` passes.
@@ -125,10 +127,11 @@ Subagents live in `.claude/agents/`. The procedure, the enforcement hooks, and t
 
 **Rules.**
 
-- The Reviewer runs in its own subagent context on the pushed PR, reads the diff with `gh pr diff`, and posts a C.L.E.A.R. review (Context, Logic, Evidence, Architecture, Risk; course Week 11 definition) as a PR comment, round by round.
+- The Reviewer runs in its own context on the pushed PR, reads the diff with `gh pr diff`, and posts a C.L.E.A.R. review (Context, Logic, Evidence, Architecture, Risk; course Week 11 definition) as a PR comment, round by round. **This runs automatically**: `.github/workflows/claude-review.yml` runs `code-reviewer` on every non-draft PR open, push, or ready-for-review, with read-only tools, and a separate job posts the comment and a Writer/Reviewer evidence record (`docs/claude/ci-code-review.md`). Delegate to `code-reviewer` locally only when CI can't run it (for example, no secret is configured), and don't do both for the same commit.
 - Reviewers never modify code, commit, approve, or merge. All remediation goes back to a Writer with the exact finding ids (`CR-n`, `SEC-n`, `AR-n`, `PT-n`), and then the Reviewer re-reviews the new SHA. Stop and ask the user if a finding survives two rounds.
 - Writers never push, post to GitHub, add dependencies, or edit `.claude/`, `.github/`, or `.semgrep/`. Hooks enforce this.
 - Don't double up: no second reviewer for the same concern, and no agent for a trivial change the main session can make directly (docs, a one-line config fix). Don't run read-only reviewers before the PR exists, except `architect-reviewer` on a plan.
+- Dependency scanning runs on every PR (`dependency-audit` job in `.github/workflows/ci.yml`): it fails on moderate+ `npm audit` findings in production dependencies, on high+ in any dependency, and on failed registry signatures, and it posts an `npm audit` comment. It never runs `npm audit fix`; upgrades are dependency PRs the team approves.
 - Semgrep CE runs on every PR (`.github/workflows/semgrep.yml`); a new ERROR-severity finding fails the check. `security-auditor` triages new findings; suppress one only with `// nosemgrep: <rule> -- <reason>` after triage.
 - The PR template's AI disclosure is filled from evidence: the AI share from `.github/scripts/ai-contribution.sh` with its method, the tool and models, the Writer and Reviewer identities, links to the audit and SAST comments, and real test results. Never fabricate a result, a percentage, or a human approval. "Human review" stays "Pending" until a team member reviews.
 - A human team member reviews every PR before merge (C.L.E.A.R. step 4).

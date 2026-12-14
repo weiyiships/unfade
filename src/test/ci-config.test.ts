@@ -126,3 +126,53 @@ describe("Next.js config (#20)", () => {
     );
   });
 });
+
+describe("Dependency audit (#44)", () => {
+  const job = () => {
+    const text = ci();
+    const start = text.search(/^ {2}dependency-audit:\s*$/m);
+    expect(start, "dependency-audit job").toBeGreaterThanOrEqual(0);
+    const rest = text.slice(start + 1);
+    const next = rest.search(/^ {2}[a-z][\w-]*:\s*$/m);
+    return next === -1
+      ? text.slice(start)
+      : text.slice(start, start + 1 + next);
+  };
+
+  it("fails on moderate or worse vulnerabilities in production dependencies", () => {
+    expect(job()).toContain("npm audit --omit=dev --audit-level=moderate");
+  });
+
+  it("fails on high or critical vulnerabilities in any dependency", () => {
+    expect(job()).toMatch(/npm audit --audit-level=high(?! --omit)/);
+  });
+
+  it("verifies registry signatures of the installed packages", () => {
+    expect(job()).toContain("npm audit signatures");
+  });
+
+  it("fails on a bad signature but only warns when a registry key can't be fetched", () => {
+    expect(job()).toContain("grep -q EMISSINGSIGNATUREKEY");
+    expect(job()).toContain("steps.audit.outputs.sig == '1'");
+  });
+
+  it("installs from the lockfile and can't write to the repo", () => {
+    expect(job()).toContain("npm ci");
+    expect(job()).not.toMatch(/contents:\s*write/);
+    expect(job()).not.toContain("npm audit fix");
+  });
+});
+
+describe("Dependabot (#44)", () => {
+  const config = () => read(".github/dependabot.yml");
+
+  it("updates npm packages, GitHub Actions, and the Python restorer", () => {
+    for (const ecosystem of ["npm", "github-actions", "pip"]) {
+      expect(config()).toContain(`package-ecosystem: ${ecosystem}`);
+    }
+  });
+
+  it("caps how many update PRs are open at once", () => {
+    expect(config().match(/open-pull-requests-limit: \d+/g)).toHaveLength(3);
+  });
+});

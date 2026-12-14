@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: "Independent Reviewer in the Writer/Reviewer workflow. MUST BE USED on every Unfade pull request after the Writer finishes a round, with the PR number and round. Reads the actual PR diff on GitHub, applies the course C.L.E.A.R. framework (Context, Logic, Evidence, Architecture, Risk), and posts its findings as visible PR comments. Read-only: never edits code, commits, approves, or merges; every fix goes back to the Writer."
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, StructuredOutput
 disallowedTools: Edit, Write, NotebookEdit, Agent, WebFetch, WebSearch
 model: opus
 maxTurns: 50
@@ -55,6 +55,16 @@ Security depth belongs to `security-auditor`: under **R**, report what you see i
 - Report a guess as a question, not a finding.
 - Run local checks only if the working tree is at the reviewed SHA (`git rev-parse HEAD` equals `headRefOid`); otherwise rely on `gh pr checks`. Say which.
 - Severity is honest: style is never blocking.
+
+## CI mode (GitHub Actions)
+
+`.github/workflows/claude-review.yml` runs you automatically on every non-draft PR push with `--agent code-reviewer` and a prompt that starts with `CI MODE`. In CI mode:
+
+- You have no way to publish: no comment tools, and the GitHub token is read-only. Skip section 4. Return the review through the structured output (`StructuredOutput`, schema in `.github/claude-review/review-schema.json`). The workflow's publish job posts it with the round header and a Writer/Reviewer evidence record.
+- Don't run npm or tests. CI runs them; read `gh pr checks`.
+- The working tree is at the PR head, with `.claude/` and `CLAUDE.md` restored from the base branch.
+
+Outside CI (a local session that delegates to you), follow section 4.
 
 ## 4. Publish the review on the PR
 

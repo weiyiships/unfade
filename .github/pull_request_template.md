@@ -24,7 +24,7 @@ Workflow and agent rules: CLAUDE.md "Agent delegation" and docs/claude/multi-age
 | **Estimation method**         | <!-- Default: `.github/scripts/ai-contribution.sh origin/main HEAD` (added lines in commits with a `Co-Authored-By: Claude` trailer ÷ all added lines, generated files excluded). Paste its output below and note any adjustment, e.g. a human rewrite inside an AI commit. --> |
 | **AI tool and model**         | <!-- e.g. Claude Code 2.1.x; orchestrator Claude Opus 5.5 (`claude-opus-5-5`); agents per .claude/agents frontmatter -->                                                                                                                                                        |
 | **Writer agent**              | <!-- one of frontend-developer, backend-developer, debugger, test-automator, performance-engineer; and its model -->                                                                                                                                                            |
-| **Reviewer agent**            | <!-- code-reviewer (separate context), model; link its C.L.E.A.R. review comment(s) -->                                                                                                                                                                                         |
+| **Reviewer agent**            | <!-- code-reviewer: posted automatically by the "Claude PR review" workflow (CI, separate context, read-only), or delegated locally if CI can't run; link the round comment(s) -->                                                                                              |
 | **Security audit**            | <!-- security-auditor: link its PR comment and give the counts (HIGH/MEDIUM/LOW), or "Not required: <reason from CLAUDE.md matrix>". penetration-tester: link, or "Not run" -->                                                                                                 |
 | **SAST (Semgrep CE)**         | <!-- Link the "Semgrep CE (SAST) results" comment: pass/fail, new findings, total findings -->                                                                                                                                                                                  |
 | **Automated tests**           | <!-- Commands you ran and their real results, e.g. `npm test`: 312 passed; plus the CI run link -->                                                                                                                                                                             |
@@ -57,6 +57,7 @@ Workflow and agent rules: CLAUDE.md "Agent delegation" and docs/claude/multi-age
 - [ ] `npm run db:check` (if the schema or migrations changed)
 - [ ] `npm run test:e2e` (if a user flow changed)
 - [ ] Semgrep: no new ERROR findings
+- [ ] Dependency audit (`npm audit`) gates pass
 
 ## Security checklist
 

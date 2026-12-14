@@ -28,7 +28,7 @@ A PR number and round from the orchestrator. Audit scope = the PR diff plus the 
 2. `git fetch origin <headRefName>`; read touched files in full with `git show <sha>:<path>`, and follow calls into `src/lib/auth`, `src/lib/session`, `src/lib/db/ownership.ts`, `src/lib/uploads`, `src/lib/storage`, `src/lib/rate-limit`, `src/lib/restoration`.
 3. Read existing PR comments (`gh api repos/{owner}/{repo}/issues/<n>/comments --paginate`) for the Semgrep CE comment and earlier audit rounds.
 4. SAST: read the CI Semgrep comment for the reviewed SHA. If it is missing or stale and the working tree is at the reviewed SHA, run `.github/scripts/semgrep-scan.sh --baseline <baseRefOid>` yourself and say so. Triage every **new** finding as true positive / false positive with a reason; never dismiss one without reading the code.
-5. Dependencies: if `package.json` or `package-lock.json` changed, run `npm audit --omit=dev` and check each new package (maintenance, install scripts, typosquat-like names).
+5. Dependencies: read the `npm audit` PR comment and the `dependency-audit` CI job (gates: production moderate+, any high+, signatures). If `package.json` or `package-lock.json` changed, also check each new package (maintenance, install scripts, typosquat-like names), and run `npm audit --omit=dev` yourself if the comment is missing or stale.
 6. Audit the areas below and post the result.
 
 ## Unfade threat model (from CLAUDE.md and PRD §8)

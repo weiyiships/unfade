@@ -53,11 +53,11 @@ The main session is the **orchestrator**. It delegates, relays findings, and doe
 2. **Write.** Create the branch `<type>/<issue>-<description>` off `main`. Delegate to the Writer with the issue number, the acceptance criteria, and any spec. The Writer works test-first, runs the definition of done, commits locally, and returns a handoff.
 3. **Open the PR.** With the user's OK: `git push -u origin <branch>`, then `gh pr create --base main` with `.github/pull_request_template.md` filled from evidence. Request review from the human teammate. Fields not known yet say "Pending".
 4. **Automated checks run on the PR**: CI (lint, format, typecheck, db:check, coverage, e2e) and Semgrep SAST, which posts the "Semgrep CE (SAST) results" comment and uploads SARIF.
-5. **Review, round 1.** Delegate to `code-reviewer` with the PR number and `round 1`, in a fresh subagent context. If the matrix says so, delegate to `security-auditor` too (both are read-only, so they can run in parallel). Each posts its comment on the PR and returns the finding list.
+5. **Review, round 1.** `.github/workflows/claude-review.yml` runs `code-reviewer` automatically when the PR is opened or marked ready, and posts the C.L.E.A.R. comment with a Writer/Reviewer record (`docs/claude/ci-code-review.md`). Only if CI can't run it (no secret), delegate to `code-reviewer` locally with the PR number and `round 1`, in a fresh subagent context. If the matrix says so, delegate to `security-auditor` too (both are read-only, so they can run in parallel). Each posts its comment on the PR and returns the finding list.
 6. **Revise.** If there are blocking findings (`issue (blocking)`, `HIGH`, or `MEDIUM` not accepted by the team), pass the exact `CR-n` / `SEC-n` / `AR-n` list to the same Writer type. The Writer fixes and commits; the orchestrator pushes with the user's OK. Reviewers never patch code.
-7. **Review, round 2+.** Delegate again with `round 2`. The Reviewer checks each earlier finding against the new SHA and posts a follow-up table. Repeat until no blocking findings remain. If the same finding survives two rounds, stop and ask the user.
+7. **Review, round 2+.** Pushing the Writer's fixes starts the next round in CI (or delegate again locally with `round 2`). The Reviewer checks each earlier finding against the new SHA and posts a follow-up table. Repeat until no blocking findings remain. If the same finding survives two rounds, stop and ask the user.
 8. **Penetration test (optional).** Only if the security-auditor recommends it **and** the user authorizes it in the session. The orchestrator starts an offline server (see below), then delegates to `penetration-tester` stating the authorization.
-9. **Disclosure.** Run `.github/scripts/ai-contribution.sh origin/main HEAD`, and update the PR's AI disclosure with real values and links to the agent comments and checks.
+9. **Disclosure.** Run `.github/scripts/ai-contribution.sh origin/main HEAD`, and update the PR's AI disclosure with real values and links to the agent comments and checks. For course evidence, run `.github/scripts/review-evidence.py --repo weiyiships/unfade <pr>`; it reads the rounds, fix commits, and human reviews from GitHub.
 10. **Human review.** A team member reviews with C.L.E.A.R. and approves or requests changes. Agents never approve, merge, or write "approved" for a human. "Human review" stays "Pending" until a human acts.
 
 ### Delegation prompts
@@ -83,6 +83,26 @@ npm run dev -- --port 3200
 ```
 
 Stop it when the test is done. Nothing in it reaches real storage, a real provider, or a real database.
+
+## Dependency scanning: npm audit
+
+The `dependency-audit` job in `.github/workflows/ci.yml` runs on every pull request and on `main`. It installs from the lockfile (`npm ci --ignore-scripts`) and runs three gates:
+
+| Gate                                       | Command                                       | Why                                                                                                                                                                                                                                  |
+| ------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Production dependencies, moderate or worse | `npm audit --omit=dev --audit-level=moderate` | They ship to users                                                                                                                                                                                                                   |
+| Any dependency, high or worse              | `npm audit --audit-level=high`                | Dev tools run in CI and on developers' machines                                                                                                                                                                                      |
+| Registry signatures and attestations       | `npm audit signatures`                        | Tampered packages. An invalid signature fails; a registry key the npm client can't fetch (`EMISSINGSIGNATUREKEY`, seen intermittently on an unchanged lockfile) is retried 3 times, then reported as ⚠️ unverifiable without failing |
+
+All advisories, including the ones below the gates, go to the job summary, to an `npm audit` PR comment that is updated in place, and to a 30-day artifact. The job never runs `npm audit fix`; a fix is a dependency PR the team approves (CLAUDE.md Do's), reviewed by `security-auditor`. Check the suggested fix version: npm can propose a major _downgrade_. For example, on 2026-12-14 it proposed `drizzle-kit@0.18.1` for the moderate `esbuild` advisory in dev dependencies.
+
+**Dependabot** (`.github/dependabot.yml`) opens the upgrade PRs:
+
+- npm weekly, with dev minor and patch updates grouped
+- GitHub Actions weekly, which keeps the SHA pins current
+- `local-restorer/` pip monthly, ignoring the deliberately pinned `torch`, `torchvision`, `basicsr`, and `numpy`
+
+Each Dependabot PR runs the same CI, dependency audit, and Semgrep, and needs a human review. Security updates, as opposed to version updates, also need "Dependabot security updates" turned on in the repo settings (an admin task). The AI review skips Dependabot PRs unless the API key is also added as a _Dependabot_ secret, because Dependabot PRs don't receive Actions secrets.
 
 ## SAST: Semgrep Community Edition
 
