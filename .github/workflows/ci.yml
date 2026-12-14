@@ -43,3 +43,77 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  # Dependency scanning (#44). Gates: moderate+ in production dependencies
+  # (they ship to users), high+ in any dependency (dev tools run in CI), and
+  # registry signatures. Everything else is reported, not gating. Results go
+  # to the job summary, a PR comment updated in place, and an artifact.
+  # Never runs `npm audit fix`: fixes are dependency PRs the team approves.
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # the results comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Audit
+        id: audit
+        run: |
+          mkdir -p audit
+          set +e
+          npm audit --omit=dev --audit-level=moderate --json > audit/prod.json
+          prod=$?
+          npm audit --audit-level=high --json > audit/all.json
+          all=$?
+          npm audit signatures > audit/signatures.txt 2>&1
+          sig=$?
+          set -e
+          cat audit/signatures.txt
+          python3 -I .github/scripts/npm-audit-summary.py \
+            --prod audit/prod.json --all audit/all.json \
+            --prod-status "$prod" --all-status "$all" --sig-status "$sig" > audit/summary.md
+          cat audit/summary.md >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "prod=$prod"
+            echo "all=$all"
+            echo "sig=$sig"
+          } >> "$GITHUB_OUTPUT"
+      - name: Post results on the PR
+        if: github.event_name == 'pull_request' && !cancelled()
+        continue-on-error: true # fork PRs get a read-only token
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          marker='<!-- unfade-npm-audit -->'
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" -F "body=@audit/summary.md" >/dev/null
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file audit/summary.md
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: npm-audit
+          path: audit/
+          retention-days: 30
+      - name: Fail on gated findings
+        if: steps.audit.outputs.prod != '0' || steps.audit.outputs.all != '0' || steps.audit.outputs.sig != '0'
+        env:
+          PROD: ${{ steps.audit.outputs.prod }}
+          ALL: ${{ steps.audit.outputs.all }}
+          SIG: ${{ steps.audit.outputs.sig }}
+        run: |
+          echo "::error::Dependency audit failed (production moderate+: exit $PROD, any high+: exit $ALL, signatures: exit $SIG). See the job summary."
+          exit 1

@@ -57,6 +57,7 @@ Workflow and agent rules: CLAUDE.md "Agent delegation" and docs/claude/multi-age
 - [ ] `npm run db:check` (if the schema or migrations changed)
 - [ ] `npm run test:e2e` (if a user flow changed)
 - [ ] Semgrep: no new ERROR findings
+- [ ] Dependency audit (`npm audit`) gates pass
 
 ## Security checklist
 

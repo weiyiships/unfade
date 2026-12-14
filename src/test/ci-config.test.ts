@@ -126,3 +126,34 @@ describe("Next.js config (#20)", () => {
     );
   });
 });
+
+describe("Dependency audit (#44)", () => {
+  const job = () => {
+    const text = ci();
+    const start = text.search(/^ {2}dependency-audit:\s*$/m);
+    expect(start, "dependency-audit job").toBeGreaterThanOrEqual(0);
+    const rest = text.slice(start + 1);
+    const next = rest.search(/^ {2}[a-z][\w-]*:\s*$/m);
+    return next === -1
+      ? text.slice(start)
+      : text.slice(start, start + 1 + next);
+  };
+
+  it("fails on moderate or worse vulnerabilities in production dependencies", () => {
+    expect(job()).toContain("npm audit --omit=dev --audit-level=moderate");
+  });
+
+  it("fails on high or critical vulnerabilities in any dependency", () => {
+    expect(job()).toMatch(/npm audit --audit-level=high(?! --omit)/);
+  });
+
+  it("verifies registry signatures of the installed packages", () => {
+    expect(job()).toContain("npm audit signatures");
+  });
+
+  it("installs from the lockfile and can't write to the repo", () => {
+    expect(job()).toContain("npm ci");
+    expect(job()).not.toMatch(/contents:\s*write/);
+    expect(job()).not.toContain("npm audit fix");
+  });
+});

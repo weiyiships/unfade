@@ -84,6 +84,18 @@ npm run dev -- --port 3200
 
 Stop it when the test is done. Nothing in it reaches real storage, a real provider, or a real database.
 
+## Dependency scanning: npm audit
+
+The `dependency-audit` job in `.github/workflows/ci.yml` runs on every pull request and on `main`. It installs from the lockfile (`npm ci --ignore-scripts`) and runs three gates:
+
+| Gate                                       | Command                                       | Why                                             |
+| ------------------------------------------ | --------------------------------------------- | ----------------------------------------------- |
+| Production dependencies, moderate or worse | `npm audit --omit=dev --audit-level=moderate` | They ship to users                              |
+| Any dependency, high or worse              | `npm audit --audit-level=high`                | Dev tools run in CI and on developers' machines |
+| Registry signatures and attestations       | `npm audit signatures`                        | Tampered or unsigned packages                   |
+
+All advisories, including the ones below the gates, go to the job summary, to an `npm audit` PR comment that is updated in place, and to a 30-day artifact. The job never runs `npm audit fix`; a fix is a dependency PR the team approves (CLAUDE.md Do's), reviewed by `security-auditor`. Check the suggested fix version: npm can propose a major _downgrade_. For example, on 2026-12-14 it proposed `drizzle-kit@0.18.1` for the moderate `esbuild` advisory in dev dependencies.
+
 ## SAST: Semgrep Community Edition
 
 - **Local**: `brew install semgrep` (or `python -m pip install semgrep==1.189.0`), then `.github/scripts/semgrep-scan.sh --baseline origin/main`. Rule tests: `semgrep --test --metrics=off .semgrep/rules`.
