@@ -320,9 +320,9 @@ describe("RestorePanel", () => {
       "We couldn't start the restoration. Please try again.",
     ],
     [
-      "a network error",
+      "a network error while online",
       new TypeError("Failed to fetch"),
-      "We couldn't start the restoration. Please try again.",
+      "We couldn't reach the Unfade server. Please try again.",
     ],
   ])("shows %s when starting fails", async (_, reply, message) => {
     server({ post: [reply] });
