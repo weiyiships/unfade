@@ -38,6 +38,10 @@ die() { say "ERROR: $*" >&2; exit 1; }
 command -v cloudflared >/dev/null || die "cloudflared is not on PATH."
 [ -x "$HERE/.venv/bin/uvicorn" ] || die "No venv at $HERE/.venv (see one-time setup at the top of this script)."
 mkdir -p "$STATE_DIR" "$LOG_DIR"
+# Check the Vercel link before opening a tunnel: quick tunnels are rate-limited.
+if [ "$DEPLOY" = 1 ] && [ ! -f "$REPO/.vercel/project.json" ]; then
+  die "$REPO is not linked to the Vercel project. Run: cd $REPO && npx vercel link"
+fi
 
 if [ ! -s "$TOKEN_FILE" ]; then
   (umask 077 && openssl rand -hex 32 > "$TOKEN_FILE")
@@ -94,8 +98,9 @@ say "Restorer reachable at $URL"
 if [ "$DEPLOY" = 1 ]; then
   cd "$REPO"
   say "Setting SELFHOSTED_RESTORER_URL in Vercel Production..."
-  printf %s "$URL" | npx vercel env update SELFHOSTED_RESTORER_URL production --yes >/dev/null \
-    || die "Could not update SELFHOSTED_RESTORER_URL (is the repo linked? npx vercel link)."
+  printf %s "$URL" | npx vercel env update SELFHOSTED_RESTORER_URL --environment production --yes \
+    >"$LOG_DIR/env-update.log" 2>&1 \
+    || die "Could not update SELFHOSTED_RESTORER_URL; see $LOG_DIR/env-update.log."
   say "Redeploying production (about 2 minutes)..."
   npx vercel redeploy "$SITE" --target production >"$LOG_DIR/redeploy.log" 2>&1 \
     || die "Redeploy failed; see $LOG_DIR/redeploy.log."
