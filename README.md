@@ -72,7 +72,7 @@ flowchart LR
   selfhosted & replicate -- "read the original (5-min presigned URL)" --> blob
 ```
 
-Image bytes go from the browser straight to Vercel Blob, never through a function body. "Restore" creates a `queued` restoration and starts a provider job, handing the provider a 5-minute presigned URL to the original; the browser polls until the job is `succeeded` or `failed`, and on success the result is copied into our private Blob store, so provider URLs never reach the browser. Images are served only through routes and pages that check ownership in the query. The daily cron deletes visitor photos and orphaned blobs older than 24 hours. Details and the reasons behind each choice are in [`docs/claude/architecture.md`](docs/claude/architecture.md).
+Image bytes go from the browser straight to Vercel Blob, never through a function body. "Restore" creates a `queued` restoration and starts a provider job, handing the provider a 5-minute presigned URL to the original; the browser polls until the job is `succeeded` or `failed`, and on success the result is copied into our private Blob store, so provider URLs never reach the browser. Image bytes are served only through the image and download routes, which check ownership in the query; the server-rendered pages check ownership before rendering. The daily cron deletes visitor photos and orphaned blobs older than 24 hours. Details and the reasons behind each choice are in [`docs/claude/architecture.md`](docs/claude/architecture.md).
 
 ## Local setup
 
