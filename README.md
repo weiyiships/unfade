@@ -10,6 +10,59 @@ Unfade restores old photos in the browser. Upload a faded, blurry, or scratched 
 
 Built with Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, Postgres (Neon) with Drizzle, Vercel Blob, and Replicate behind a provider adapter. Tests use Vitest, React Testing Library, and Playwright.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  browser["Browser<br/>(Next.js pages, polling every 2–3 s)"]
+
+  subgraph vercel["Vercel: Next.js route handlers (Node.js runtime)"]
+    uploads["POST /api/uploads<br/>client upload token"]
+    photos["POST /api/photos<br/>re-check size and type"]
+    restore["POST /api/restorations<br/>start a job (rate-limited)"]
+    poll["GET /api/restorations/:id<br/>poll under a lease"]
+    del["DELETE /api/restorations/:id"]
+    images["GET …/image, …/download<br/>owner-checked, PNG/JPEG via sharp"]
+    auth["/api/auth/signup, login, logout<br/>JWT cookies"]
+    cron["GET /api/cron/cleanup-visitors<br/>daily Vercel Cron"]
+    adapter{{"RestorationProvider adapter<br/>src/lib/restoration"}}
+  end
+
+  blob[("Vercel Blob (private)<br/>originals/, results/")]
+  db[("Postgres (Neon)<br/>Drizzle")]
+
+  subgraph providers["Restoration providers"]
+    selfhosted["selfhosted: local-restorer/<br/>(production, via Cloudflare tunnel)"]
+    replicate["Replicate<br/>(code default)"]
+    fake["FakeProvider<br/>(tests, offline mode)"]
+  end
+
+  browser -- "1: ask for a token" --> uploads
+  browser -- "2: upload bytes directly" --> blob
+  browser -- "3: register the photo" --> photos
+  browser -- "4: Restore" --> restore
+  browser -- "5: poll status" --> poll
+  browser --> images
+  browser --> auth
+  browser --> del
+
+  photos --> blob
+  restore --> adapter
+  poll --> adapter
+  poll -- "copy result" --> blob
+  images --> blob
+  del --> blob
+  cron --> blob
+
+  uploads & photos & restore & poll & del & images & auth & cron --> db
+
+  adapter --> selfhosted
+  adapter --> replicate
+  adapter --> fake
+```
+
+Image bytes go from the browser straight to Vercel Blob, never through a function body. "Restore" creates a `queued` restoration and starts a provider job; the browser polls until the job is `succeeded` or `failed`, and on success the result is copied into our private Blob store, so provider URLs never reach the browser. Images are served only through routes that check ownership in the query. The daily cron deletes visitor photos and orphaned blobs older than 24 hours. Details and the reasons behind each choice are in [`docs/claude/architecture.md`](docs/claude/architecture.md).
+
 ## Local setup
 
 You need **Node.js 22** (see `engines` in `package.json`) and npm.
