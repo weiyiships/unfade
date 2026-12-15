@@ -19,7 +19,8 @@ const GIVE_UP_AFTER_MS = 11 * 60 * 1000;
 export const CLIENT_MESSAGES = {
   startFailed: "We couldn't start the restoration. Please try again.",
   gone: "This restoration is no longer available. Please try again.",
-  unreachable: "We lost touch with the restoration service. Please try again.",
+  offline: "You're offline. Please try again.",
+  serverUnreachable: "We couldn't reach the Unfade server. Please try again.",
   noResult: "We couldn't load the restored photo. Please try again.",
 } as const;
 
@@ -31,8 +32,10 @@ const CLIENT_MESSAGE_NEXT_STEPS: Record<
     USER_MESSAGE_NEXT_STEPS[CLIENT_MESSAGES.startFailed],
   [CLIENT_MESSAGES.gone]:
     "Reload the page. If the photo is gone, upload it again to start over.",
-  [CLIENT_MESSAGES.unreachable]:
-    "Check your internet connection, then select Retry.",
+  [CLIENT_MESSAGES.offline]:
+    "Check your internet connection, then select Retry. Your photo and options are kept.",
+  [CLIENT_MESSAGES.serverUnreachable]:
+    "The server isn't responding. Wait a minute, then select Retry. Your photo and options are kept.",
   [CLIENT_MESSAGES.noResult]:
     "Select Retry to run the same options on the same photo.",
 };
@@ -59,6 +62,17 @@ export type JobState =
 
 /** A finished job: what `onSettled` receives. */
 export type SettledJob = Extract<JobState, { phase: "succeeded" | "failed" }>;
+
+/**
+ * The failure message for a request that got no answer. Read at the moment of
+ * failure: only a browser that reports it is offline blames the connection.
+ */
+function noAnswerMessage():
+  typeof CLIENT_MESSAGES.offline | typeof CLIENT_MESSAGES.serverUnreachable {
+  return typeof navigator !== "undefined" && navigator.onLine === false
+    ? CLIENT_MESSAGES.offline
+    : CLIENT_MESSAGES.serverUnreachable;
+}
 
 function isSettled(state: JobState): state is SettledJob {
   return state.phase === "succeeded" || state.phase === "failed";
@@ -145,7 +159,7 @@ export function useRestorationJob(
         }
       }
       if (Date.now() > giveUpAt) {
-        setState({ phase: "failed", message: CLIENT_MESSAGES.unreachable });
+        setState({ phase: "failed", message: noAnswerMessage() });
         return;
       }
       timer.current = setTimeout(
@@ -172,7 +186,7 @@ export function useRestorationJob(
         });
       } catch {
         if (current === run.current) {
-          setState({ phase: "failed", message: CLIENT_MESSAGES.startFailed });
+          setState({ phase: "failed", message: noAnswerMessage() });
         }
         return;
       }

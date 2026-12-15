@@ -48,7 +48,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
+
+const setOnline = (online: boolean) =>
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
 
 async function tick(ms = POLL_INTERVAL_MS) {
   await act(async () => {
@@ -459,4 +463,121 @@ describe("useRestoreWorkspace", () => {
       pendingOptions: { colorize: true },
     });
   });
+});
+
+describe("useRestoreWorkspace failure copy (#120)", () => {
+  const RETRY_KEPT = "Your photo and options are kept.";
+
+  async function startWith(script: { post?: Response[]; get?: Response[] }) {
+    server(script);
+    const { result } = setup();
+    await act(async () => result.current.primaryAction.onClick());
+    return result;
+  }
+
+  it("blames the connection when the start request throws offline", async () => {
+    setOnline(false);
+    const result = await startWith({});
+
+    expect(result.current.error).toBe("You're offline. Please try again.");
+    expect(result.current.errorNextStep).toBe(
+      `Check your internet connection, then select Retry. ${RETRY_KEPT}`,
+    );
+  });
+
+  it("blames the Unfade server when the start request throws online", async () => {
+    setOnline(true);
+    const result = await startWith({});
+
+    expect(result.current.error).toBe(
+      "We couldn't reach the Unfade server. Please try again.",
+    );
+    expect(result.current.errorNextStep).toBe(
+      `The server isn't responding. Wait a minute, then select Retry. ${RETRY_KEPT}`,
+    );
+    expect(result.current.errorNextStep).not.toMatch(/internet/i);
+  });
+
+  const serviceStep = `The restoration service isn't responding right now. Wait a minute, then select Retry. ${RETRY_KEPT}`;
+
+  it("keeps the headline and says the service isn't responding on a 5xx", async () => {
+    setOnline(true);
+    const result = await startWith({
+      post: [
+        Response.json(
+          { error: { code: "internal_error", message: "boom" } },
+          { status: 500 },
+        ),
+      ],
+    });
+
+    expect(result.current.error).toBe(USER_MESSAGES.startFailed);
+    expect(result.current.errorNextStep).toBe(serviceStep);
+  });
+
+  it("says the same for an unparseable 5xx body", async () => {
+    setOnline(true);
+    const result = await startWith({
+      post: [new Response("<html>bad gateway</html>", { status: 502 })],
+    });
+
+    expect(result.current.error).toBe(USER_MESSAGES.startFailed);
+    expect(result.current.errorNextStep).toBe(serviceStep);
+  });
+
+  it("says the service isn't responding when the provider failed to start", async () => {
+    setOnline(true);
+    const result = await startWith({
+      post: [ok(view("r1", "failed", USER_MESSAGES.startFailed), 201)],
+    });
+
+    expect(result.current.error).toBe(USER_MESSAGES.startFailed);
+    expect(result.current.errorNextStep).toBe(serviceStep);
+  });
+
+  it("says the service isn't responding when a poll finds no provider job", async () => {
+    setOnline(true);
+    const result = await startWith({
+      post: [ok(view("r1", "processing"), 201)],
+      get: [ok(view("r1", "failed", USER_MESSAGES.startFailed))],
+    });
+    await tick();
+
+    expect(result.current.error).toBe(USER_MESSAGES.startFailed);
+    expect(result.current.errorNextStep).toBe(serviceStep);
+  });
+
+  it("keeps the stored start-failed headline unchanged", () => {
+    expect(USER_MESSAGES.startFailed).toBe(
+      "We couldn't start the restoration. Please try again.",
+    );
+  });
+
+  it.each([
+    [
+      "offline",
+      false,
+      "You're offline. Please try again.",
+      /Check your internet connection/,
+    ],
+    [
+      "online",
+      true,
+      "We couldn't reach the Unfade server. Please try again.",
+      /The server isn't responding/,
+    ],
+  ])(
+    "gives up polling with the %s copy when no answer ever comes",
+    async (_, online, message, nextStep) => {
+      setOnline(online);
+      server({ post: [ok(view("r1", "processing"), 201)] });
+      const { result } = setup();
+      await act(async () => result.current.primaryAction.onClick());
+      await tick(12 * 60 * 1000);
+
+      expect(result.current.status).toBe("failed");
+      expect(result.current.error).toBe(message);
+      expect(result.current.errorNextStep).toMatch(nextStep);
+    },
+  );
 });

@@ -17,7 +17,7 @@ export const USER_MESSAGE_NEXT_STEPS: Record<
   string
 > = {
   [USER_MESSAGES.startFailed]:
-    "Check your internet connection, then select Retry. Your photo and options are kept.",
+    "The restoration service isn't responding right now. Wait a minute, then select Retry. Your photo and options are kept.",
   [USER_MESSAGES.failed]:
     "Select Retry to run the same options on the same photo. If it fails again, try fewer options.",
   [USER_MESSAGES.timedOut]:
