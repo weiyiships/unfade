@@ -305,7 +305,7 @@ describe("startRestoration", () => {
     expect(provider.start).not.toHaveBeenCalled();
   });
 
-  it("logs unexpected start errors by name only, and not provider errors", async () => {
+  it("logs unexpected start errors by name only, and non-retryable provider errors, but not retryable ones", async () => {
     const owner = visitor();
     const { photo, store } = await createOwnedPhoto(testDb(), owner);
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -325,6 +325,7 @@ describe("startRestoration", () => {
         options: {},
       });
 
+    // A transient outage is expected and the user is told to retry.
     await run(new ProviderError("HTTP 503", { retryable: true }));
     expect(logged).not.toHaveBeenCalled();
 
@@ -336,6 +337,16 @@ describe("startRestoration", () => {
       errorName: "Error",
     });
     expect(line).not.toContain("secret");
+
+    // A refused job (revoked token, unexpected response) is a likely misconfiguration.
+    await run(new ProviderError("HTTP 401 secret", { retryable: false }));
+    expect(logged).toHaveBeenCalledTimes(2);
+    const refused = String(logged.mock.calls[1][0]);
+    expect(JSON.parse(refused)).toMatchObject({
+      event: "restorations.start_job",
+      errorName: "ProviderError",
+    });
+    expect(refused).not.toContain("secret");
   });
 
   describe("rate limit (#19)", () => {
