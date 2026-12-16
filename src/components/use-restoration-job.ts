@@ -215,13 +215,14 @@ export function useRestorationJob(
         }
         return;
       }
-      // Only a 400 (the options error) and a 429 (the rate limit) carry a
-      // message meant for the user.
       if (response.status === 404) {
-        // The photo is gone (for example a visitor photo cleaned after 24 h).
+        // The photo is gone, as for a poll 404 (e.g. a visitor photo cleaned
+        // after 24 h).
         setState({ phase: "failed", message: CLIENT_MESSAGES.gone });
         return;
       }
+      // Only a 400 (the options error) and a 429 (the rate limit) carry a
+      // message meant for the user.
       const apiError = apiErrorSchema.safeParse(body);
       setState({
         phase: "failed",
