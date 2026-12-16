@@ -202,7 +202,11 @@ describe("GET /api/restorations/[id]/download", () => {
 
     expect(response.status).toBe(500);
     expect(JSON.parse(text)).toEqual({
-      error: { code: "internal_error", message: "Something went wrong" },
+      error: {
+        code: "internal_error",
+        message:
+          "We couldn't prepare your download because of a problem on our side. Please try again.",
+      },
     });
     expect(response.headers.get("content-disposition")).toBeNull();
     expect(stderr).toHaveBeenCalledTimes(1);

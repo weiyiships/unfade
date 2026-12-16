@@ -109,7 +109,13 @@ describe("finalizeUpload", () => {
       body: body(`originals/${randomUUID()}.jpg`),
     });
 
-    expect(result).toMatchObject({ ok: false, status: 404, code: "not_found" });
+    expect(result).toEqual({
+      ok: false,
+      status: 404,
+      code: "not_found",
+      message:
+        "We couldn't find your uploaded photo. Select Try again to upload it again.",
+    });
   });
 
   it("re-checks the stored type, so a GIF the browser mislabeled is refused", async () => {
@@ -127,7 +133,8 @@ describe("finalizeUpload", () => {
       ok: false,
       status: 400,
       code: "unsupported_type",
-      message: "Please upload a JPEG, PNG, or WebP photo.",
+      message:
+        "This file type isn't supported. Choose a JPEG, PNG, or WebP photo.",
     });
   });
 
@@ -204,7 +211,8 @@ describe("finalizeUpload", () => {
         ok: false,
         status: 400,
         code: "unsupported_type",
-        message: "Please upload a JPEG, PNG, or WebP photo.",
+        message:
+          "This file isn't a valid JPEG, PNG, or WebP image, or it's damaged. Choose another photo.",
       });
       expect(
         await testDb().select().from(photos).where(eq(photos.originalUrl, url)),
@@ -271,6 +279,8 @@ describe("finalizeUpload", () => {
       ok: false,
       status: 409,
       code: "already_finalized",
+      message:
+        "This photo was already added. Select Try again to upload it again.",
     });
     const rows = await testDb()
       .select()

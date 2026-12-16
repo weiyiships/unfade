@@ -19,7 +19,8 @@ const cases = [
       mimeType: "image/gif",
       buffer: Buffer.from("GIF89a\x01\x00\x01\x00"),
     },
-    message: "Please upload a JPEG, PNG, or WebP photo.",
+    message:
+      "This file type isn't supported. Choose a JPEG, PNG, or WebP photo.",
   },
   {
     what: "a photo over 10 MB",
@@ -28,7 +29,8 @@ const cases = [
       mimeType: "image/jpeg",
       buffer: Buffer.alloc(ELEVEN_MB),
     },
-    message: "Photos must be 10 MB or smaller.",
+    message:
+      "This photo is 11.0 MB, over the 10 MB limit. Choose a smaller photo.",
   },
   {
     what: "a file named .jpg that isn't an image",
@@ -38,7 +40,7 @@ const cases = [
       buffer: Buffer.from("not really a photo"),
     },
     message:
-      "We couldn't read this photo. Please choose a JPEG, PNG, or WebP file.",
+      "This file isn't a valid JPEG, PNG, or WebP image, or it's damaged. Choose another photo.",
   },
 ];
 

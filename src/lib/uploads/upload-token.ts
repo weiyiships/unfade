@@ -2,6 +2,7 @@ import {
   ALLOWED_UPLOAD_TYPES,
   MAX_UPLOAD_BYTES,
 } from "@/lib/domain/upload-validation";
+import { UPLOAD_MESSAGES } from "@/lib/domain/upload-messages";
 import { uploadPathnameSchema } from "@/lib/validation/upload";
 
 /** Limits written into a Blob client-upload token; Blob refuses anything else. */
@@ -26,7 +27,7 @@ export function tokenOptionsFor(pathname: string): TokenDecision {
     return {
       ok: false,
       code: "invalid_pathname",
-      message: "This upload can't be accepted. Please choose the photo again.",
+      message: UPLOAD_MESSAGES.invalid_upload,
     };
   }
   return {

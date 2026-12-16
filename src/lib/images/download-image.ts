@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { findOwnedRestoration, type Owner } from "@/lib/db/ownership";
 import type { DbClient } from "@/lib/db/types";
+import { DOWNLOAD_MESSAGES } from "@/lib/domain/upload-messages";
 import { exportFileName } from "@/lib/domain/download-file-name";
 import type { ImageStore } from "@/lib/storage/image-store";
 import { downloadQuerySchema } from "@/lib/validation/download";
@@ -46,8 +47,8 @@ export async function downloadRestoredImage(input: {
   const query = downloadQuerySchema.safeParse(input.query);
   if (!query.success) {
     return query.error.issues.some((issue) => issue.path[0] === "format")
-      ? badRequest("invalid_format", "Choose PNG or JPEG.")
-      : badRequest("invalid_export", "Check the file name and JPEG quality.");
+      ? badRequest("invalid_format", DOWNLOAD_MESSAGES.invalid_format)
+      : badRequest("invalid_export", DOWNLOAD_MESSAGES.invalid_export);
   }
   const { format, name, quality } = query.data;
 

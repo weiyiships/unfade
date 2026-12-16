@@ -14,6 +14,8 @@ export type LogEvent =
   | "photos.restorations"
   | "images.photo"
   | "images.restoration"
+  | "uploads.token"
+  | "uploads.photo"
   | "downloads.restoration"
   | "cron.cleanup";
 

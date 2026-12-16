@@ -2,7 +2,9 @@ import "server-only";
 import { handleUpload } from "@vercel/blob/client";
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { UPLOAD_MESSAGES } from "@/lib/domain/upload-messages";
 import { getDb } from "@/lib/db/client";
+import { logError } from "@/lib/log";
 import {
   ensureVisitorSession,
   getRequestOwner,
@@ -20,15 +22,11 @@ function errorResponse(status: number, code: string, message: string) {
   );
 }
 
-const internalError = () =>
-  errorResponse(500, "internal_error", "Something went wrong");
+const internalError = (message: string) =>
+  errorResponse(500, "internal_error", message);
 
 const invalidUpload = () =>
-  errorResponse(
-    400,
-    "invalid_upload",
-    "This upload can't be accepted. Please choose the photo again.",
-  );
+  errorResponse(400, "invalid_upload", UPLOAD_MESSAGES.invalid_upload);
 
 async function readJson(request: NextRequest): Promise<unknown> {
   try {
@@ -71,8 +69,9 @@ export async function postUploadToken(request: NextRequest): Promise<Response> {
     const response = NextResponse.json(result, { headers: NO_STORE });
     response.cookies.set(cookie.name, cookie.value, cookie.options);
     return response;
-  } catch {
-    return internalError();
+  } catch (error) {
+    logError("uploads.token", error);
+    return internalError(UPLOAD_MESSAGES.token_failed);
   }
 }
 
@@ -82,11 +81,7 @@ export async function postPhoto(request: NextRequest): Promise<Response> {
   try {
     const owner = await getRequestOwner(request);
     if (!owner) {
-      return errorResponse(
-        404,
-        "not_found",
-        "We couldn't find that upload. Please try again.",
-      );
+      return errorResponse(404, "not_found", UPLOAD_MESSAGES.not_found);
     }
     const result = await finalizeUpload({
       db: getDb(),
@@ -101,7 +96,8 @@ export async function postPhoto(request: NextRequest): Promise<Response> {
       { photo: { id: result.photoId } },
       { status: 201, headers: NO_STORE },
     );
-  } catch {
-    return internalError();
+  } catch (error) {
+    logError("uploads.photo", error);
+    return internalError(UPLOAD_MESSAGES.save_failed);
   }
 }

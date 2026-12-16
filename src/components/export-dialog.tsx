@@ -1,11 +1,11 @@
 "use client";
 
-import { DownloadIcon } from "lucide-react";
+import { CircleAlertIcon, DownloadIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DecorativeSpinner } from "@/components/ui/spinner";
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -32,6 +32,7 @@ import {
   formatMegapixels,
   type ImageSize,
 } from "@/lib/domain/image-dimensions";
+import { useDownload } from "./use-download";
 import {
   DOWNLOAD_FORMATS,
   type DownloadFormat,
@@ -78,10 +79,11 @@ function downloadHref(
 
 /**
  * Export action and dialog for a restored photo (#74): file name, PNG or
- * JPEG, JPEG quality, and the real export size. The download itself is a
- * plain link to the owner-checked route, which sends
- * `Content-Disposition: attachment` at full resolution, so no image bytes go
- * through this component.
+ * JPEG, JPEG quality, and the real export size. Download fetches the
+ * owner-checked route (which names the file and sends it at full resolution),
+ * holds the response in the browser as a Blob, and saves it through an object
+ * URL (`useDownload`), so a failure shows in the dialog instead of nowhere
+ * (#126).
  */
 export function ExportDialog({
   restorationId,
@@ -89,6 +91,7 @@ export function ExportDialog({
   defaultName,
 }: ExportDialogProps) {
   const id = useId();
+  const { busy, error, download, clearError } = useDownload();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [format, setFormat] = useState<DownloadFormat>("png");
@@ -110,6 +113,7 @@ export function ExportDialog({
       onOpenChange={(next) => {
         // Each opening starts from the current photo's default name.
         if (next) {
+          clearError();
           setName(
             defaultName === undefined ? "" : defaultExportBase(defaultName),
           );
@@ -220,18 +224,40 @@ export function ExportDialog({
             </div>
           </div>
 
+          {error && (
+            <p
+              role="alert"
+              className="text-destructive flex items-start gap-2 text-sm"
+            >
+              <CircleAlertIcon
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              {error}
+            </p>
+          )}
+
           <DialogFooter>
-            <DialogClose asChild>
-              <Button asChild>
-                <a
-                  href={downloadHref(restorationId, format, name, quality)}
-                  download
-                >
-                  <DownloadIcon aria-hidden="true" />
-                  Download {FORMAT_LABELS[format]}
-                </a>
-              </Button>
-            </DialogClose>
+            <Button
+              aria-busy={busy || undefined}
+              aria-disabled={busy || undefined}
+              className="aria-disabled:opacity-50"
+              onClick={() =>
+                void download(
+                  downloadHref(restorationId, format, name, quality),
+                  exportFileName(name, defaultName ?? "", format),
+                ).then((ok) => {
+                  if (ok) setOpen(false);
+                })
+              }
+            >
+              {busy ? (
+                <DecorativeSpinner />
+              ) : (
+                <DownloadIcon aria-hidden="true" />
+              )}
+              {busy ? "Preparing…" : `Download ${FORMAT_LABELS[format]}`}
+            </Button>
           </DialogFooter>
         </DialogContent>
       ) : null}

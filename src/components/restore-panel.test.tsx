@@ -476,15 +476,24 @@ describe("RestorePanel comparison (#13)", () => {
   describe("export (#14, #74)", () => {
     const exportButton = () => screen.getByRole("button", { name: "Export" });
 
-    /** Opens Export and returns the PNG link's href, then closes it again. */
+    /** Opens Export, clicks Download PNG, and returns the URL it fetched. */
     async function pngHref(user: ReturnType<typeof userEvent.setup>) {
       await user.click(exportButton());
       const dialog = screen.getByRole("dialog", { name: "Export photo" });
-      const href = within(dialog)
-        .getByRole("link", { name: "Download PNG" })
-        .getAttribute("href");
+      const scripted = globalThis.fetch;
+      // The download is a fetch (#126); a 500 keeps the dialog open to close.
+      const download = vi.fn(async (...args: unknown[]) => {
+        void args;
+        return new Response("", { status: 500 });
+      });
+      vi.stubGlobal("fetch", download);
+      await user.click(
+        within(dialog).getByRole("button", { name: "Download PNG" }),
+      );
+      await within(dialog).findByRole("alert");
+      vi.stubGlobal("fetch", scripted);
       await user.keyboard("{Escape}");
-      return href;
+      return String(download.mock.calls[0]?.[0]);
     }
 
     it("disables Export before there's a result", () => {
