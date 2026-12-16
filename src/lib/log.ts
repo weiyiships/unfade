@@ -8,6 +8,7 @@ export type LogEvent =
   | "auth.signup"
   | "auth.login"
   | "restorations.start"
+  | "restorations.start_job"
   | "restorations.poll"
   | "restorations.delete"
   | "photos.restorations"

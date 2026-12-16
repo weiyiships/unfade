@@ -67,7 +67,7 @@ export async function pollRestoration(input: PollInput): Promise<JobResult> {
   // timeout will catch it).
   if (row.status === "queued") return view(row);
   if (!row.providerJobId || !row.provider) {
-    return view(await fail("processing", USER_MESSAGES.startFailed));
+    return view(await fail("processing", USER_MESSAGES.startUnknown));
   }
 
   const leased = await claimPollLease(db, row.id, now, POLL_LEASE_MS);

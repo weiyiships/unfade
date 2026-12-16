@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { restorations } from "@/lib/db/schema";
 import { setupTestDb } from "@/lib/db/test-db";
 import { FakeProvider } from "@/lib/restoration/fake-provider";
@@ -23,6 +23,10 @@ async function storedRow(id: string) {
 }
 
 describe("startRestoration", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("creates a row and starts the provider job with the ordered steps", async () => {
     const owner = visitor();
     const { photo, store } = await createOwnedPhoto(testDb(), owner);
@@ -225,12 +229,20 @@ describe("startRestoration", () => {
   });
 
   it.each([
-    ["a retryable", new ProviderError("HTTP 503", { retryable: true })],
-    ["a non-retryable", new ProviderError("HTTP 422", { retryable: false })],
-    ["an unexpected", new Error("boom")],
+    [
+      "a retryable ProviderError",
+      new ProviderError("HTTP 503", { retryable: true }),
+      USER_MESSAGES.startUnavailable,
+    ],
+    [
+      "a non-retryable ProviderError",
+      new ProviderError("HTTP 422", { retryable: false }),
+      USER_MESSAGES.startRefused,
+    ],
+    ["an unexpected error", new Error("boom"), USER_MESSAGES.startUnknown],
   ])(
-    "marks the row failed with a user-safe message on %s start error",
-    async (_, error) => {
+    "marks the row failed with a message for %s",
+    async (_, error, message) => {
       const owner = visitor();
       const { photo, store } = await createOwnedPhoto(testDb(), owner);
       const provider = stubProvider({
@@ -238,6 +250,7 @@ describe("startRestoration", () => {
           throw error;
         },
       });
+      vi.spyOn(console, "error").mockImplementation(() => {});
 
       const result = await startRestoration({
         db: testDb(),
@@ -255,7 +268,7 @@ describe("startRestoration", () => {
         restoration: {
           id: expect.any(String),
           status: "failed",
-          error: USER_MESSAGES.startFailed,
+          error: message,
           resultImageUrl: null,
           steps: null,
         },
@@ -265,11 +278,80 @@ describe("startRestoration", () => {
       expect(row).toMatchObject({
         status: "failed",
         providerJobId: null,
-        error: USER_MESSAGES.startFailed,
+        error: message,
       });
       expect(row.completedAt).toBeInstanceOf(Date);
     },
   );
+
+  it("reports a storage failure as unknown, not as an outage", async () => {
+    const owner = visitor();
+    const { photo, store } = await createOwnedPhoto(testDb(), owner);
+    vi.spyOn(store, "providerUrl").mockRejectedValue(new Error("presign"));
+    const provider = stubProvider();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await startRestoration({
+      db: testDb(),
+      store,
+      provider,
+      providerName: "fake",
+      owner,
+      photoId: photo.id,
+      checkLimit: allow,
+      options: {},
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      restoration: { status: "failed", error: USER_MESSAGES.startUnknown },
+    });
+    expect(provider.start).not.toHaveBeenCalled();
+  });
+
+  it("logs unexpected start errors by name only, and non-retryable provider errors, but not retryable ones", async () => {
+    const owner = visitor();
+    const { photo, store } = await createOwnedPhoto(testDb(), owner);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = (error: Error) =>
+      startRestoration({
+        db: testDb(),
+        store,
+        provider: stubProvider({
+          start: async () => {
+            throw error;
+          },
+        }),
+        providerName: "fake",
+        owner,
+        photoId: photo.id,
+        checkLimit: allow,
+        options: {},
+      });
+
+    // A transient outage is expected and the user is told to retry.
+    await run(new ProviderError("HTTP 503", { retryable: true }));
+    expect(logged).not.toHaveBeenCalled();
+
+    await run(new Error("secret https://blob.example/x.jpg"));
+    expect(logged).toHaveBeenCalledTimes(1);
+    const line = String(logged.mock.calls[0][0]);
+    expect(JSON.parse(line)).toMatchObject({
+      event: "restorations.start_job",
+      errorName: "Error",
+    });
+    expect(line).not.toContain("secret");
+
+    // A refused job (revoked token, unexpected response) is a likely misconfiguration.
+    await run(new ProviderError("HTTP 401 secret", { retryable: false }));
+    expect(logged).toHaveBeenCalledTimes(2);
+    const refused = String(logged.mock.calls[1][0]);
+    expect(JSON.parse(refused)).toMatchObject({
+      event: "restorations.start_job",
+      errorName: "ProviderError",
+    });
+    expect(refused).not.toContain("secret");
+  });
 
   describe("rate limit (#19)", () => {
     it("refuses without creating a row or calling the provider", async () => {

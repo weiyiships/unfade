@@ -317,7 +317,7 @@ describe("RestorePanel", () => {
     [
       "a server error",
       error(500, "internal_error", "Something went wrong"),
-      "We couldn't start the restoration. Please try again.",
+      "Something went wrong on our side. Please try again.",
     ],
     [
       "a network error while online",

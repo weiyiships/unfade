@@ -498,53 +498,173 @@ describe("useRestoreWorkspace failure copy (#120)", () => {
     expect(result.current.errorNextStep).not.toMatch(/internet/i);
   });
 
-  const serviceStep = `The restoration service isn't responding right now. Wait a minute, then select Retry. ${RETRY_KEPT}`;
+  const unknownStep = `Select Retry. ${RETRY_KEPT}`;
+  const apiError = (status: number, message = "boom") =>
+    Response.json({ error: { code: "x", message } }, { status });
 
-  it("keeps the headline and says the service isn't responding on a 5xx", async () => {
+  it("shows the unknown fallback, not an outage, on a 5xx", async () => {
     setOnline(true);
-    const result = await startWith({
-      post: [
-        Response.json(
-          { error: { code: "internal_error", message: "boom" } },
-          { status: 500 },
-        ),
-      ],
-    });
+    const result = await startWith({ post: [apiError(500)] });
 
-    expect(result.current.error).toBe(USER_MESSAGES.startFailed);
-    expect(result.current.errorNextStep).toBe(serviceStep);
+    expect(result.current.error).toBe(USER_MESSAGES.startUnknown);
+    expect(result.current.errorNextStep).toBe(unknownStep);
+    expect(result.current.errorNextStep).not.toMatch(/minute|responding/i);
   });
 
-  it("says the same for an unparseable 5xx body", async () => {
+  it("shows the unknown fallback for an unparseable 5xx body", async () => {
     setOnline(true);
     const result = await startWith({
       post: [new Response("<html>bad gateway</html>", { status: 502 })],
     });
 
-    expect(result.current.error).toBe(USER_MESSAGES.startFailed);
-    expect(result.current.errorNextStep).toBe(serviceStep);
+    expect(result.current.error).toBe(USER_MESSAGES.startUnknown);
+    expect(result.current.errorNextStep).toBe(unknownStep);
   });
 
-  it("says the service isn't responding when the provider failed to start", async () => {
+  it("says the photo is gone when the start request answers 404", async () => {
     setOnline(true);
     const result = await startWith({
-      post: [ok(view("r1", "failed", USER_MESSAGES.startFailed), 201)],
+      post: [apiError(404, "Photo not found")],
     });
 
-    expect(result.current.error).toBe(USER_MESSAGES.startFailed);
-    expect(result.current.errorNextStep).toBe(serviceStep);
+    expect(result.current.error).toBe(
+      "This restoration is no longer available. Please try again.",
+    );
+    expect(result.current.errorNextStep).toBe(
+      "Reload the page. If the photo is gone, upload it again to start over.",
+    );
   });
 
-  it("says the service isn't responding when a poll finds no provider job", async () => {
+  it("keeps showing the API's message on a 400", async () => {
+    const result = await startWith({
+      post: [apiError(400, "Pick at least one option.")],
+    });
+
+    expect(result.current.error).toBe("Pick at least one option.");
+  });
+
+  it("keeps showing the API's message on a 429", async () => {
+    const result = await startWith({
+      post: [apiError(429, "Too many restorations. Try again in 20 minutes.")],
+    });
+
+    expect(result.current.error).toBe(
+      "Too many restorations. Try again in 20 minutes.",
+    );
+    expect(result.current.errorNextStep).toBeNull();
+  });
+
+  it.each([
+    [
+      "startUnavailable",
+      USER_MESSAGES.startUnavailable,
+      `Wait a minute, then select Retry. ${RETRY_KEPT}`,
+    ],
+    [
+      "startRefused",
+      USER_MESSAGES.startRefused,
+      "Select Retry to run the same options on the same photo. If it fails again, try fewer options.",
+    ],
+    ["startUnknown", USER_MESSAGES.startUnknown, unknownStep],
+    [
+      "legacy startFailed",
+      USER_MESSAGES.startFailed,
+      `Select Retry to run the same options on the same photo. ${RETRY_KEPT}`,
+    ],
+  ])(
+    "shows the %s headline and its next step when the server stored it",
+    async (_, message, step) => {
+      setOnline(true);
+      const result = await startWith({
+        post: [ok(view("r1", "failed", message), 201)],
+      });
+
+      expect(result.current.error).toBe(message);
+      expect(result.current.errorNextStep).toBe(step);
+    },
+  );
+
+  it("shows the unknown fallback for a failed row with no error", async () => {
+    const result = await startWith({
+      post: [ok(view("r1", "failed", null), 201)],
+    });
+
+    expect(result.current.error).toBe(USER_MESSAGES.startUnknown);
+    expect(result.current.errorNextStep).toBe(unknownStep);
+  });
+
+  it("shows the stored failure when a poll finds no provider job", async () => {
     setOnline(true);
     const result = await startWith({
       post: [ok(view("r1", "processing"), 201)],
-      get: [ok(view("r1", "failed", USER_MESSAGES.startFailed))],
+      get: [ok(view("r1", "failed", USER_MESSAGES.startUnknown))],
     });
     await tick();
 
-    expect(result.current.error).toBe(USER_MESSAGES.startFailed);
-    expect(result.current.errorNextStep).toBe(serviceStep);
+    expect(result.current.error).toBe(USER_MESSAGES.startUnknown);
+    expect(result.current.errorNextStep).toBe(unknownStep);
+  });
+
+  it("gives up with the unknown fallback when polls keep answering 5xx", async () => {
+    setOnline(true);
+    const get = Array.from({ length: 400 }, () => apiError(503));
+    server({ post: [ok(view("r1", "processing"), 201)], get });
+    const { result } = setup();
+    await act(async () => result.current.primaryAction.onClick());
+    await tick(12 * 60 * 1000);
+
+    expect(result.current.status).toBe("failed");
+    expect(result.current.error).toBe(USER_MESSAGES.startUnknown);
+    expect(result.current.errorNextStep).toBe(unknownStep);
+  });
+
+  it("blames the connection only if the last poll got no answer", async () => {
+    setOnline(true);
+    const get = Array.from({ length: 400 }, () => apiError(503));
+    // After the 5xx answers the network drops: the final attempt has no answer.
+    server({ post: [ok(view("r1", "processing"), 201)], get });
+    const fetchMock = vi.mocked(fetch);
+    const inner = fetchMock.getMockImplementation();
+    if (!inner) throw new Error("fetch mock has no implementation");
+    let calls = 0;
+    fetchMock.mockImplementation(async (input, init) => {
+      calls += 1;
+      if (init?.method !== "POST" && calls > 10) throw new TypeError("net");
+      return inner(input, init);
+    });
+    const { result } = setup();
+    await act(async () => result.current.primaryAction.onClick());
+    await tick(12 * 60 * 1000);
+
+    expect(result.current.error).toBe(
+      "We couldn't reach the Unfade server. Please try again.",
+    );
+  });
+
+  it("clears the alert on a successful retry and keeps photo and options", async () => {
+    setOnline(true);
+    const { posts } = server({
+      post: [apiError(500), ok(view("r2", "processing"), 201)],
+      get: [ok(view("r2", "succeeded"))],
+    });
+    const { result } = setup();
+    act(() => result.current.setOptions({ faces: true }));
+    await act(async () => result.current.primaryAction.onClick());
+    expect(result.current.error).toBe(USER_MESSAGES.startUnknown);
+    expect(result.current.primaryAction.label).toBe("Retry");
+
+    await act(async () => result.current.primaryAction.onClick());
+    expect(result.current.error).toBeNull();
+    expect(result.current.errorNextStep).toBeNull();
+    await tick();
+
+    expect(result.current.status).toBe("completed");
+    expect(result.current.error).toBeNull();
+    expect(result.current.errorNextStep).toBeNull();
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual(posts[0]);
+    expect(posts[1]).toMatchObject({ photoId: PHOTO_ID });
+    expect(posts[1]).toMatchObject({ options: { faces: true } });
   });
 
   it("keeps the stored start-failed headline unchanged", () => {
