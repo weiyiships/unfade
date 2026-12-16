@@ -69,8 +69,16 @@ const errorSchema = z.object({
 /**
  * Why `upload()` rejected, in words that claim only what is known. The Blob
  * client doesn't export its error classes (they're plain `Error`s), so the
- * messages are the only thing to tell them apart. "Failed to fetch" while
- * online stays unknown: it can be a blocker or a service problem as well.
+ * messages are the only thing to tell them apart.
+ *
+ * The "service not available" text means Blob really answered or its host
+ * was unreachable only because this upload is single-part (no `multipart`
+ * option, pinned by a test). Only the multipart code turns a fetch
+ * `TypeError` into that error; the single-part request rethrows the original
+ * `TypeError` ("Failed to fetch", or "Network request failed" / "timed out"
+ * from XHR). Those stay unknown while online: a blocker, a dropped request,
+ * or a service problem look the same. If uploads ever go multipart, this
+ * mapping must be revisited.
  */
 function uploadErrorMessage(error: unknown): string {
   if (isOffline()) return UPLOAD_MESSAGES.offline;

@@ -43,6 +43,7 @@ export function DownloadRestoredPhoto({
               aria-disabled={busy || undefined}
               className="aria-disabled:opacity-50"
               onClick={() => {
+                if (busy) return;
                 setActive(format);
                 void download(
                   `/api/restorations/${encodeURIComponent(restorationId)}/download?format=${format}`,

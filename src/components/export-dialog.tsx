@@ -79,10 +79,11 @@ function downloadHref(
 
 /**
  * Export action and dialog for a restored photo (#74): file name, PNG or
- * JPEG, JPEG quality, and the real export size. The download itself is a
- * plain link to the owner-checked route, which sends
- * `Content-Disposition: attachment` at full resolution, so no image bytes go
- * through this component.
+ * JPEG, JPEG quality, and the real export size. Download fetches the
+ * owner-checked route (which names the file and sends it at full resolution),
+ * holds the response in the browser as a Blob, and saves it through an object
+ * URL (`useDownload`), so a failure shows in the dialog instead of nowhere
+ * (#126).
  */
 export function ExportDialog({
   restorationId,

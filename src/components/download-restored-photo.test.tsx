@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { expectNoAxeViolations } from "@/test/axe";
@@ -67,10 +67,9 @@ describe("DownloadRestoredPhoto", () => {
       name: "grandma-restored.png",
       href: "blob:dl-1",
     });
-    await waitFor(
-      () => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:dl-1"),
-      { timeout: 3000 },
-    );
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    cleanup();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:dl-1");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -240,5 +239,22 @@ describe("DownloadRestoredPhoto", () => {
     await waitFor(() => expect(saved).toHaveLength(2));
 
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:dl-1");
+  });
+
+  it("frees the object URL after 60 seconds even if the page stays open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<DownloadRestoredPhoto restorationId={ID} />);
+      await user.click(screen.getByRole("button", { name: "Download PNG" }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(60_000);
+
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:dl-1");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

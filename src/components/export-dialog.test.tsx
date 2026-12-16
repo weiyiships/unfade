@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   afterEach,
@@ -260,10 +266,9 @@ describe("ExportDialog", () => {
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
       );
-      await waitFor(
-        () => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:export-1"),
-        { timeout: 3000 },
-      );
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      cleanup();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:export-1");
     });
 
     it("prefers the exact UTF-8 name over the ASCII fallback", async () => {

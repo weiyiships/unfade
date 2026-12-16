@@ -6,8 +6,15 @@ import { DOWNLOAD_MESSAGES } from "@/lib/domain/upload-messages";
 
 const errorSchema = z.object({ error: z.object({ message: z.string() }) });
 
-/** Long enough for the browser to start reading the object URL. */
-const REVOKE_AFTER_MS = 1000;
+/**
+ * A saved object URL is freed when the next download is saved, when the page
+ * using it unmounts, or after this long, whichever comes first. Freeing it
+ * right after the click can race the browser starting to read it.
+ */
+const REVOKE_AFTER_MS = 60_000;
+
+/** What the download route answers with when it works. */
+const IMAGE_TYPES = ["image/png", "image/jpeg"];
 
 /**
  * The file name in a `Content-Disposition` header: the exact UTF-8
@@ -48,11 +55,22 @@ export function useDownload() {
   const [error, setError] = useState<string | null>(null);
   const busyRef = useRef(false);
   const mountedRef = useRef(true);
+  const savedRef = useRef<{ url: string; timer: number } | null>(null);
+
+  /** Frees the object URL of the last saved file, if any. */
+  function release() {
+    const last = savedRef.current;
+    if (!last) return;
+    window.clearTimeout(last.timer);
+    URL.revokeObjectURL(last.url);
+    savedRef.current = null;
+  }
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      release();
     };
   }, []);
 
@@ -72,14 +90,21 @@ export function useDownload() {
       try {
         response = await fetch(url);
         if (!response.ok) return fail(await failureMessage(response));
+        // A 200 that isn't an image (say, a proxy's sign-in page) isn't saved.
+        const type = (response.headers.get("content-type") ?? "")
+          .split(";")[0]
+          .trim()
+          .toLowerCase();
+        if (!IMAGE_TYPES.includes(type)) return fail(DOWNLOAD_MESSAGES.failed);
         blob = await response.blob();
       } catch {
         const offline =
           typeof navigator !== "undefined" && navigator.onLine === false;
         return fail(
-          offline ? DOWNLOAD_MESSAGES.offline : DOWNLOAD_MESSAGES.failed,
+          offline ? DOWNLOAD_MESSAGES.offline : DOWNLOAD_MESSAGES.unfinished,
         );
       }
+      release();
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = objectUrl;
@@ -89,7 +114,10 @@ export function useDownload() {
       document.body.append(link);
       link.click();
       link.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), REVOKE_AFTER_MS);
+      savedRef.current = {
+        url: objectUrl,
+        timer: window.setTimeout(release, REVOKE_AFTER_MS),
+      };
       return true;
     } finally {
       busyRef.current = false;

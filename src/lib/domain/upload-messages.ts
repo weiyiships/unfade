@@ -13,9 +13,10 @@ export const UPLOAD_MESSAGES = {
     "This file isn't a valid JPEG, PNG, or WebP image, or it's damaged. Choose another photo.",
   invalid_upload:
     "This upload can't be accepted. Please choose the photo again.",
-  not_found: "We couldn't find your uploaded photo. Please choose it again.",
+  not_found:
+    "We couldn't find your uploaded photo. Select Try again to upload it again.",
   already_finalized:
-    "This photo was already added. Choose the photo again to start a new upload.",
+    "This photo was already added. Select Try again to upload it again.",
   /** `POST /api/photos` failed on our side. */
   save_failed:
     "We couldn't save your photo because of a problem on our side. Please try again.",
@@ -41,6 +42,8 @@ export const DOWNLOAD_MESSAGES = {
   /** Browser-side only: no response, and the browser says it is offline. */
   offline:
     "The download didn't finish. You seem to be offline: check your connection and try again.",
+  /** Browser-side only: no response, and nothing says why. Claims no cause. */
+  unfinished: "The download didn't finish. Please try again.",
   invalid_format: "That download format isn't available. Choose PNG or JPEG.",
   invalid_export:
     "The file name or JPEG quality isn't valid. Check them and try again.",
