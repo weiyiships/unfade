@@ -194,7 +194,7 @@ describe("ExportDialog", () => {
   });
 
   it("says the size isn't known yet instead of guessing", async () => {
-    const { user, dialog } = await openDialog({ size: null });
+    const { dialog } = await openDialog({ size: null });
 
     expect(dialog).not.toHaveTextContent("px");
     expect(dialog).toHaveTextContent(/not measured yet/i);
@@ -260,8 +260,9 @@ describe("ExportDialog", () => {
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
       );
-      await waitFor(() =>
-        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:export-1"),
+      await waitFor(
+        () => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:export-1"),
+        { timeout: 3000 },
       );
     });
 

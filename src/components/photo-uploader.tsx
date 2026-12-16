@@ -13,6 +13,10 @@ import {
 } from "react";
 import { z } from "zod";
 import {
+  fileTooLargeMessage,
+  UPLOAD_MESSAGES,
+} from "@/lib/domain/upload-messages";
+import {
   ALLOWED_UPLOAD_TYPES,
   validateUpload,
 } from "@/lib/domain/upload-validation";
@@ -47,16 +51,42 @@ type State =
   | { phase: "failed"; photo: Photo; message: string; canRetry: boolean }
   | { phase: "done"; photo: Photo };
 
-const UPLOAD_FAILED =
-  "Your upload didn't finish. Check your connection and try again.";
-const UNREADABLE =
-  "We couldn't read this photo. Please choose a JPEG, PNG, or WebP file.";
+/** Save errors that need another file, so Try again would only repeat them. */
+const NEEDS_ANOTHER_FILE = new Set([
+  "unsupported_type",
+  "file_too_large",
+  "empty_file",
+]);
 const ONE_AT_A_TIME = "Please choose one photo at a time.";
 
 const ACCEPT = ALLOWED_UPLOAD_TYPES.join(",");
 
 const savedSchema = z.object({ photo: z.object({ id: z.uuid() }) });
-const errorSchema = z.object({ error: z.object({ message: z.string() }) });
+const errorSchema = z.object({
+  error: z.object({ code: z.string().optional(), message: z.string() }),
+});
+
+/**
+ * Why `upload()` rejected, in words that claim only what is known. The Blob
+ * client doesn't export its error classes (they're plain `Error`s), so the
+ * messages are the only thing to tell them apart. "Failed to fetch" while
+ * online stays unknown: it can be a blocker or a service problem as well.
+ */
+function uploadErrorMessage(error: unknown): string {
+  if (isOffline()) return UPLOAD_MESSAGES.offline;
+  const text = error instanceof Error ? error.message : "";
+  if (/blob service is currently not available|too many requests/i.test(text)) {
+    return UPLOAD_MESSAGES.service_busy;
+  }
+  if (/failed to\s+retrieve the client token/i.test(text)) {
+    return UPLOAD_MESSAGES.token_failed;
+  }
+  return UPLOAD_MESSAGES.upload_failed;
+}
+
+function isOffline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
 
 /**
  * Pick or drop one photo, preview it, upload it straight to private Blob
@@ -126,14 +156,18 @@ export function PhotoUploader({ className }: { className?: string } = {}) {
     const attempt = nextAttempt();
     const check = validateUpload({ contentType: file.type, size: file.size });
     if (!check.ok) {
-      reset(check.message);
+      reset(
+        check.code === "file_too_large"
+          ? fileTooLargeMessage(file.size)
+          : check.message,
+      );
       return;
     }
     let size: Size;
     try {
       size = await readImageSize(file);
     } catch {
-      if (attempt === attemptRef.current) reset(UNREADABLE);
+      if (attempt === attemptRef.current) reset(UPLOAD_MESSAGES.invalid_image);
       return;
     }
     if (attempt !== attemptRef.current) return;
@@ -171,9 +205,9 @@ export function PhotoUploader({ className }: { className?: string } = {}) {
           }
         },
       });
-    } catch {
+    } catch (error) {
       // A canceled attempt rejects too; `failed` ignores it.
-      failed(UPLOAD_FAILED, true);
+      failed(uploadErrorMessage(error), true);
       return;
     }
     if (!current()) return;
@@ -187,7 +221,10 @@ export function PhotoUploader({ className }: { className?: string } = {}) {
         signal: controller.signal,
       });
     } catch {
-      failed(UPLOAD_FAILED, true);
+      failed(
+        isOffline() ? UPLOAD_MESSAGES.offline : UPLOAD_MESSAGES.upload_failed,
+        true,
+      );
       return;
     }
     const body: unknown = await response.json().catch(() => null);
@@ -195,9 +232,14 @@ export function PhotoUploader({ className }: { className?: string } = {}) {
     const saved = savedSchema.safeParse(body);
     if (!response.ok || !saved.success) {
       const error = errorSchema.safeParse(body);
+      // A 5xx is ours and may pass; a 4xx that names a bad file won't.
       failed(
-        error.success ? error.data.error.message : UPLOAD_FAILED,
-        response.status >= 500 || !error.success,
+        error.success
+          ? error.data.error.message
+          : UPLOAD_MESSAGES.upload_failed,
+        response.status >= 500 ||
+          !error.success ||
+          !NEEDS_ANOTHER_FILE.has(error.data.error.code ?? ""),
       );
       return;
     }

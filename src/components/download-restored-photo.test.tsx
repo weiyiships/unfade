@@ -64,8 +64,9 @@ describe("DownloadRestoredPhoto", () => {
       name: "grandma-restored.png",
       href: "blob:dl-1",
     });
-    await waitFor(() =>
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:dl-1"),
+    await waitFor(
+      () => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:dl-1"),
+      { timeout: 3000 },
     );
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });

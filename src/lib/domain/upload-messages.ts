@@ -22,6 +22,14 @@ export const UPLOAD_MESSAGES = {
   /** `POST /api/uploads` (the Blob token) failed on our side. */
   token_failed:
     "We couldn't start your upload because of a problem on our side. Please try again.",
+  /** Browser-side only: no response, and the browser says it is offline. */
+  offline:
+    "Your upload didn't finish. You seem to be offline: check your connection and try again.",
+  /** Browser-side only: Blob answered "unavailable" or "too many requests". */
+  service_busy:
+    "The upload service is busy or unavailable right now. Wait a moment, then try again.",
+  /** Browser-side only: an upload failed and nothing says why. Claims no cause. */
+  upload_failed: "Your upload didn't finish. Please try again.",
 } as const;
 
 export const DOWNLOAD_MESSAGES = {
@@ -30,6 +38,9 @@ export const DOWNLOAD_MESSAGES = {
     "This restored photo is no longer available. Reload the page, or restore the photo again.",
   failed:
     "We couldn't prepare your download because of a problem on our side. Please try again.",
+  /** Browser-side only: no response, and the browser says it is offline. */
+  offline:
+    "The download didn't finish. You seem to be offline: check your connection and try again.",
   invalid_format: "That download format isn't available. Choose PNG or JPEG.",
   invalid_export:
     "The file name or JPEG quality isn't valid. Check them and try again.",
