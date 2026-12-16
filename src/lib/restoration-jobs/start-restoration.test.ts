@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { restorations } from "@/lib/db/schema";
 import { setupTestDb } from "@/lib/db/test-db";
 import { FakeProvider } from "@/lib/restoration/fake-provider";
@@ -23,6 +23,10 @@ async function storedRow(id: string) {
 }
 
 describe("startRestoration", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("creates a row and starts the provider job with the ordered steps", async () => {
     const owner = visitor();
     const { photo, store } = await createOwnedPhoto(testDb(), owner);
