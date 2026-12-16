@@ -270,7 +270,7 @@ describe("pollRestoration", () => {
     const provider = stubProvider();
 
     expect(await poll({ id: row.id, owner, store, provider })).toMatchObject({
-      restoration: { status: "failed", error: USER_MESSAGES.startFailed },
+      restoration: { status: "failed", error: USER_MESSAGES.startUnknown },
     });
     expect(provider.getStatus).not.toHaveBeenCalled();
   });
