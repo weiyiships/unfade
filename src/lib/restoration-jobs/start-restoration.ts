@@ -8,6 +8,8 @@ import {
 } from "@/lib/db/restorations";
 import type { DbClient } from "@/lib/db/types";
 import { orderOptions } from "@/lib/domain/restoration-options";
+import { logError } from "@/lib/log";
+import { ProviderError } from "@/lib/restoration/provider-error";
 import type { ProviderName } from "@/lib/restoration/provider-names";
 import type { RestorationProvider } from "@/lib/restoration/types";
 import type { ImageStore } from "@/lib/storage/image-store";
@@ -65,12 +67,16 @@ export async function startRestoration(input: {
       attempt: await countPhotoRestorations(db, photo.id),
       inputSize: { width: photo.width, height: photo.height },
     });
-  } catch {
+  } catch (error) {
+    // Only a retryable ProviderError is evidence of an outage. Anything else
+    // (presign, database, a bug) has an unknown cause, so log it.
+    if (!(error instanceof ProviderError))
+      logError("restorations.start_job", error);
     const failed = await finishRestoration(
       db,
       queued.id,
       "queued",
-      { status: "failed", error: USER_MESSAGES.startFailed },
+      { status: "failed", error: startErrorMessage(error) },
       input.now ?? new Date(),
     );
     return { ok: true, restoration: toView(failed ?? queued) };
@@ -81,4 +87,11 @@ export async function startRestoration(input: {
     provider: input.providerName,
   });
   return { ok: true, restoration: toView(started ?? queued) };
+}
+
+function startErrorMessage(error: unknown): string {
+  if (!(error instanceof ProviderError)) return USER_MESSAGES.startUnknown;
+  return error.retryable
+    ? USER_MESSAGES.startUnavailable
+    : USER_MESSAGES.startRefused;
 }
