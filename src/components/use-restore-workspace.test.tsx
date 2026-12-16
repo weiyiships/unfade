@@ -521,6 +521,20 @@ describe("useRestoreWorkspace failure copy (#120)", () => {
     expect(result.current.errorNextStep).toBe(unknownStep);
   });
 
+  it("says the photo is gone when the start request answers 404", async () => {
+    setOnline(true);
+    const result = await startWith({
+      post: [apiError(404, "Photo not found")],
+    });
+
+    expect(result.current.error).toBe(
+      "This restoration is no longer available. Please try again.",
+    );
+    expect(result.current.errorNextStep).toBe(
+      "Reload the page. If the photo is gone, upload it again to start over.",
+    );
+  });
+
   it("keeps showing the API's message on a 400", async () => {
     const result = await startWith({
       post: [apiError(400, "Pick at least one option.")],
@@ -608,15 +622,15 @@ describe("useRestoreWorkspace failure copy (#120)", () => {
     setOnline(true);
     const get = Array.from({ length: 400 }, () => apiError(503));
     // After the 5xx answers the network drops: the final attempt has no answer.
-    const answers = [...get];
-    server({ post: [ok(view("r1", "processing"), 201)], get: answers });
+    server({ post: [ok(view("r1", "processing"), 201)], get });
     const fetchMock = vi.mocked(fetch);
     const inner = fetchMock.getMockImplementation();
+    if (!inner) throw new Error("fetch mock has no implementation");
     let calls = 0;
     fetchMock.mockImplementation(async (input, init) => {
       calls += 1;
       if (init?.method !== "POST" && calls > 10) throw new TypeError("net");
-      return inner!(input, init);
+      return inner(input, init);
     });
     const { result } = setup();
     await act(async () => result.current.primaryAction.onClick());
@@ -650,6 +664,7 @@ describe("useRestoreWorkspace failure copy (#120)", () => {
     expect(posts).toHaveLength(2);
     expect(posts[1]).toEqual(posts[0]);
     expect(posts[1]).toMatchObject({ photoId: PHOTO_ID });
+    expect(posts[1]).toMatchObject({ options: { faces: true } });
   });
 
   it("keeps the stored start-failed headline unchanged", () => {
