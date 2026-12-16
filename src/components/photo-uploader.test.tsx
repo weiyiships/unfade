@@ -81,8 +81,8 @@ describe("PhotoUploader", () => {
     ],
     [
       "a file over 10 MB",
-      file("huge.jpg", "image/jpeg", MAX_UPLOAD_BYTES + 1),
-      "This photo is over the 10 MB limit. Choose a smaller photo.",
+      file("huge.jpg", "image/jpeg", Math.round(12.4 * 1024 * 1024)),
+      "This photo is 12.4 MB, over the 10 MB limit. Choose a smaller photo.",
     ],
   ])(
     "explains why %s can't be uploaded and never uploads it",
@@ -94,6 +94,10 @@ describe("PhotoUploader", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(message);
       expect(upload).not.toHaveBeenCalled();
       expect(fetchMock).not.toHaveBeenCalled();
+      // These need another file, so there's nothing to retry.
+      expect(
+        screen.queryByRole("button", { name: /try again/i }),
+      ).not.toBeInTheDocument();
     },
   );
 
@@ -175,9 +179,12 @@ describe("PhotoUploader", () => {
     await choose(file("broken.jpg", "image/jpeg"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /couldn't read this photo/i,
+      "This file isn't a valid JPEG, PNG, or WebP image, or it's damaged. Choose another photo.",
     );
     expect(upload).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: /try again/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("lets the visitor retry a failed upload without choosing the file again", async () => {
@@ -188,7 +195,7 @@ describe("PhotoUploader", () => {
 
     await user.upload(picker(), photo);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /upload didn't finish/i,
+      "Your upload didn't finish. Please try again.",
     );
     await user.click(screen.getByRole("button", { name: /try again/i }));
 
@@ -199,6 +206,8 @@ describe("PhotoUploader", () => {
     expect(upload.mock.calls[1][1]).toBe(photo);
     // A fresh pathname each attempt, so a half-finished blob is never reused.
     expect(upload.mock.calls[1][0]).not.toBe(upload.mock.calls[0][0]);
+    // The error went away with the successful retry.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("replaces the drop zone with the preview, file details, and actions", async () => {
@@ -404,5 +413,250 @@ describe("PhotoUploader", () => {
       "This file type isn't supported. Choose a JPEG, PNG, or WebP photo.",
     );
     expect(push).not.toHaveBeenCalled();
+  });
+
+  describe("when the upload or the save fails (#126)", () => {
+    const NOT_A_CLAIM = /connection|network|offline|outage/i;
+
+    function setOnline(online: boolean) {
+      vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(online);
+    }
+
+    async function failWith(f: File = file("a.jpg", "image/jpeg")) {
+      const user = userEvent.setup({ applyAccept: false });
+      render(<PhotoUploader />);
+      await user.upload(picker(), f);
+      return { user, alert: await screen.findByRole("alert") };
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("blames the connection only when the browser is offline", async () => {
+      setOnline(false);
+      upload.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "Your upload didn't finish. You seem to be offline: check your connection and try again.",
+      );
+      expect(
+        screen.getByRole("button", { name: /try again/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("doesn't claim an outage or a bad connection for an unknown error while online", async () => {
+      setOnline(true);
+      upload.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "Your upload didn't finish. Please try again.",
+      );
+      expect(alert.textContent).not.toMatch(NOT_A_CLAIM);
+      expect(
+        screen.getByRole("button", { name: /try again/i }),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      [
+        "Blob is unavailable",
+        "Vercel Blob: The blob service is currently not available. Please try again.",
+      ],
+      [
+        "Blob rate limits the upload",
+        "Vercel Blob: Too many requests please lower the number of concurrent requests .",
+      ],
+    ])("says to wait when %s", async (_label, message) => {
+      upload.mockRejectedValueOnce(new Error(message));
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "The upload service is busy or unavailable right now. Wait a moment, then try again.",
+      );
+      expect(
+        screen.getByRole("button", { name: /try again/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("says it was our side when the token route fails", async () => {
+      upload.mockRejectedValueOnce(
+        new Error("Vercel Blob: Failed to  retrieve the client token"),
+      );
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "We couldn't start your upload because of a problem on our side. Please try again.",
+      );
+      expect(
+        screen.getByRole("button", { name: /try again/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("shows the API's message for a 5xx save and offers Try again", async () => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          {
+            error: {
+              code: "save_failed",
+              message:
+                "We couldn't save your photo because of a problem on our side. Please try again.",
+            },
+          },
+          { status: 500 },
+        ),
+      );
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "We couldn't save your photo because of a problem on our side. Please try again.",
+      );
+      expect(
+        screen.getByRole("button", { name: /try again/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("uses the neutral fallback for a 5xx save with no readable body", async () => {
+      fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 502 }));
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "Your upload didn't finish. Please try again.",
+      );
+      expect(alert.textContent).not.toMatch(NOT_A_CLAIM);
+      expect(
+        screen.getByRole("button", { name: /try again/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("says offline when the save gets no response and the browser is offline", async () => {
+      setOnline(false);
+      fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(/offline/i);
+      expect(
+        screen.getByRole("button", { name: /try again/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("stays neutral when the save gets no response while online", async () => {
+      setOnline(true);
+      fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "Your upload didn't finish. Please try again.",
+      );
+      expect(alert.textContent).not.toMatch(NOT_A_CLAIM);
+    });
+
+    it.each([
+      [
+        "unsupported_type",
+        "This file type isn't supported. Choose a JPEG, PNG, or WebP photo.",
+      ],
+      ["empty_file", "This file is empty. Choose another photo."],
+      [
+        "file_too_large",
+        "This photo is over the 10 MB limit. Choose a smaller photo.",
+      ],
+    ])(
+      "hides Try again when the save says %s, since another file is needed",
+      async (code, message) => {
+        fetchMock.mockResolvedValueOnce(
+          Response.json({ error: { code, message } }, { status: 400 }),
+        );
+
+        const { alert } = await failWith();
+
+        expect(alert).toHaveTextContent(message);
+        expect(
+          screen.queryByRole("button", { name: /try again/i }),
+        ).not.toBeInTheDocument();
+        expect(
+          screen.getByRole("button", { name: /remove photo/i }),
+        ).toBeInTheDocument();
+      },
+    );
+
+    it("keeps Try again for another 4xx the save answers with", async () => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          {
+            error: {
+              code: "not_found",
+              message:
+                "We couldn't find your uploaded photo. Please choose it again.",
+            },
+          },
+          { status: 404 },
+        ),
+      );
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "We couldn't find your uploaded photo. Please choose it again.",
+      );
+      expect(
+        screen.getByRole("button", { name: /try again/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("clears the error when the retry succeeds, with the same photo", async () => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          { error: { code: "save_failed", message: "Try later." } },
+          { status: 500 },
+        ),
+      );
+      const photo = file("again.jpg", "image/jpeg");
+
+      const { user } = await failWith(photo);
+      await user.click(screen.getByRole("button", { name: /try again/i }));
+
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith(`/photos/${PHOTO_ID}`),
+      );
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(upload).toHaveBeenCalledTimes(2);
+      expect(upload.mock.calls[1][1]).toBe(photo);
+    });
+
+    it("shows no error when the user cancels", async () => {
+      upload.mockImplementationOnce(
+        (
+          _pathname: string,
+          _body: File,
+          options: { abortSignal?: AbortSignal },
+        ) =>
+          new Promise((_resolve, reject) => {
+            options.abortSignal?.addEventListener("abort", () =>
+              reject(new Error("Vercel Blob: The request was aborted.")),
+            );
+          }),
+      );
+      const user = userEvent.setup({ applyAccept: false });
+      render(<PhotoUploader />);
+
+      await user.upload(picker(), file("c.jpg", "image/jpeg"));
+      await user.click(
+        await screen.findByRole("button", { name: /cancel upload/i }),
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 });

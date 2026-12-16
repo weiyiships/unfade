@@ -28,7 +28,7 @@ async function download(page: Page, format: "PNG" | "JPEG") {
     await dialog.getByRole("radio", { name: "JPEG" }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    dialog.getByRole("link", { name: `Download ${format}` }).click(),
+    dialog.getByRole("button", { name: `Download ${format}` }).click(),
   ]);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

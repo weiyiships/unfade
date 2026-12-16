@@ -29,7 +29,8 @@ const cases = [
       mimeType: "image/jpeg",
       buffer: Buffer.alloc(ELEVEN_MB),
     },
-    message: "This photo is over the 10 MB limit. Choose a smaller photo.",
+    message:
+      "This photo is 11.0 MB, over the 10 MB limit. Choose a smaller photo.",
   },
   {
     what: "a file named .jpg that isn't an image",
@@ -39,7 +40,7 @@ const cases = [
       buffer: Buffer.from("not really a photo"),
     },
     message:
-      "We couldn't read this photo. Please choose a JPEG, PNG, or WebP file.",
+      "This file isn't a valid JPEG, PNG, or WebP image, or it's damaged. Choose another photo.",
   },
 ];
 
