@@ -254,7 +254,8 @@ describe("POST /api/photos (finalize an upload)", () => {
     expect(response.status).toBe(404);
     expect((await json(response)).error).toEqual({
       code: "not_found",
-      message: "We couldn't find your uploaded photo. Please choose it again.",
+      message:
+        "We couldn't find your uploaded photo. Select Try again to upload it again.",
     });
     const url = (await fakeStore().stat(pathname))?.url ?? "";
     expect(

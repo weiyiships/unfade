@@ -13,7 +13,10 @@ let saved: { name: string; href: string }[];
 function image(disposition = `attachment; filename="grandma-restored.png"`) {
   return new Response(new Uint8Array([1, 2, 3]), {
     status: 200,
-    headers: { "content-disposition": disposition },
+    headers: {
+      "content-type": "image/png",
+      "content-disposition": disposition,
+    },
   });
 }
 
@@ -93,6 +96,11 @@ describe("DownloadRestoredPhoto", () => {
     expect(button).toHaveAttribute("aria-busy", "true");
     await user.click(screen.getByRole("button", { name: "Download JPEG" }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The spinner stays on the download that is running.
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(
+      screen.getByRole("button", { name: "Download JPEG" }),
+    ).not.toHaveAttribute("aria-busy", "true");
     answer(image());
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(button).not.toHaveAttribute("aria-busy", "true");
@@ -156,9 +164,11 @@ describe("DownloadRestoredPhoto", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "We couldn't prepare your download because of a problem on our side. Please try again.",
+      "The download didn't finish. Please try again.",
     );
-    expect(alert.textContent).not.toMatch(/connection|offline|network/i);
+    expect(alert.textContent).not.toMatch(
+      /our side|connection|offline|network|outage/i,
+    );
   });
 
   it("clears the error when the next attempt works", async () => {
@@ -184,5 +194,51 @@ describe("DownloadRestoredPhoto", () => {
     await screen.findByRole("alert");
 
     await expectNoAxeViolations(container);
+  });
+
+  it("doesn't save a 200 response that isn't a PNG or JPEG", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("<html>sign in</html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<DownloadRestoredPhoto restorationId={ID} />);
+
+    await user.click(screen.getByRole("button", { name: "Download PNG" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't prepare your download because of a problem on our side. Please try again.",
+    );
+    expect(saved).toEqual([]);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("frees a saved object URL when it unmounts", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<DownloadRestoredPhoto restorationId={ID} />);
+    await user.click(screen.getByRole("button", { name: "Download PNG" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    unmount();
+
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:dl-1");
+  });
+
+  it("frees the previous object URL when the next download is saved", async () => {
+    vi.mocked(URL.createObjectURL)
+      .mockReturnValueOnce("blob:dl-1")
+      .mockReturnValueOnce("blob:dl-2");
+    const user = userEvent.setup();
+    render(<DownloadRestoredPhoto restorationId={ID} />);
+
+    await user.click(screen.getByRole("button", { name: "Download PNG" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: "Download PNG" }));
+    await waitFor(() => expect(saved).toHaveLength(2));
+
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:dl-1");
   });
 });

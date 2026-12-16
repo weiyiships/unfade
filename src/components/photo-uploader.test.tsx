@@ -415,6 +415,15 @@ describe("PhotoUploader", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("uploads in one part, which is what the error mapping relies on (#126)", async () => {
+    render(<PhotoUploader />);
+
+    await choose(file("single.jpg", "image/jpeg"));
+
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    expect(upload.mock.calls[0][2].multipart).toBeUndefined();
+  });
+
   describe("when the upload or the save fails (#126)", () => {
     const NOT_A_CLAIM = /connection|network|offline|outage/i;
 
@@ -460,6 +469,18 @@ describe("PhotoUploader", () => {
       expect(
         screen.getByRole("button", { name: /try again/i }),
       ).toBeInTheDocument();
+    });
+
+    it("stays neutral for the single-part upload's own network TypeError while online", async () => {
+      setOnline(true);
+      upload.mockRejectedValueOnce(new TypeError("Network request failed"));
+
+      const { alert } = await failWith();
+
+      expect(alert).toHaveTextContent(
+        "Your upload didn't finish. Please try again.",
+      );
+      expect(alert.textContent).not.toMatch(NOT_A_CLAIM);
     });
 
     it.each([
@@ -597,7 +618,7 @@ describe("PhotoUploader", () => {
             error: {
               code: "not_found",
               message:
-                "We couldn't find your uploaded photo. Please choose it again.",
+                "We couldn't find your uploaded photo. Select Try again to upload it again.",
             },
           },
           { status: 404 },
@@ -607,7 +628,7 @@ describe("PhotoUploader", () => {
       const { alert } = await failWith();
 
       expect(alert).toHaveTextContent(
-        "We couldn't find your uploaded photo. Please choose it again.",
+        "We couldn't find your uploaded photo. Select Try again to upload it again.",
       );
       expect(
         screen.getByRole("button", { name: /try again/i }),

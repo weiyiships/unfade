@@ -113,7 +113,8 @@ describe("finalizeUpload", () => {
       ok: false,
       status: 404,
       code: "not_found",
-      message: "We couldn't find your uploaded photo. Please choose it again.",
+      message:
+        "We couldn't find your uploaded photo. Select Try again to upload it again.",
     });
   });
 
@@ -279,7 +280,7 @@ describe("finalizeUpload", () => {
       status: 409,
       code: "already_finalized",
       message:
-        "This photo was already added. Choose the photo again to start a new upload.",
+        "This photo was already added. Select Try again to upload it again.",
     });
     const rows = await testDb()
       .select()

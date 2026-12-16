@@ -41,6 +41,20 @@ describe("UPLOAD_MESSAGES", () => {
     }
   });
 
+  it("has a neutral download message that names no cause", () => {
+    expect(DOWNLOAD_MESSAGES.unfinished).toBe(
+      "The download didn't finish. Please try again.",
+    );
+    expect(DOWNLOAD_MESSAGES.unfinished).not.toMatch(
+      /our side|connection|offline|network|outage/i,
+    );
+  });
+
+  it("tells the visitor to use Try again where the UI offers it", () => {
+    expect(UPLOAD_MESSAGES.not_found).toContain("Select Try again");
+    expect(UPLOAD_MESSAGES.already_finalized).toContain("Select Try again");
+  });
+
   it("has a download message for a result that is gone", () => {
     expect(DOWNLOAD_MESSAGES.unavailable).toBe(
       "This restored photo is no longer available. Reload the page, or restore the photo again.",

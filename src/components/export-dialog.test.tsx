@@ -357,7 +357,7 @@ describe("ExportDialog", () => {
       );
     });
 
-    it("uses the failed fallback for no response while online", async () => {
+    it("says only that it didn't finish for no response while online", async () => {
       vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(true);
       fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
       const { user, dialog } = await openDialog();
@@ -367,7 +367,10 @@ describe("ExportDialog", () => {
       );
 
       expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-        "We couldn't prepare your download because of a problem on our side. Please try again.",
+        "The download didn't finish. Please try again.",
+      );
+      expect(screen.getByRole("alert").textContent).not.toMatch(
+        /our side|connection|offline|network|outage/i,
       );
     });
 
@@ -390,6 +393,25 @@ describe("ExportDialog", () => {
 
       await waitFor(() => expect(saved).toHaveLength(1));
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("doesn't save a 200 response that isn't a PNG or JPEG", async () => {
+      fetchMock.mockResolvedValueOnce(
+        new Response("<html>sign in</html>", {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        }),
+      );
+      const { user, dialog } = await openDialog();
+
+      await user.click(
+        within(dialog).getByRole("button", { name: "Download PNG" }),
+      );
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "We couldn't prepare your download because of a problem on our side. Please try again.",
+      );
+      expect(saved).toEqual([]);
     });
   });
 });
