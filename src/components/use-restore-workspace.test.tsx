@@ -644,7 +644,7 @@ describe("useRestoreWorkspace failure copy (#120)", () => {
     expect(result.current.errorNextStep).toBeNull();
     await tick();
 
-    expect(result.current.status).toBe("succeeded");
+    expect(result.current.status).toBe("completed");
     expect(result.current.error).toBeNull();
     expect(result.current.errorNextStep).toBeNull();
     expect(posts).toHaveLength(2);

@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StepProgress } from "@/lib/domain/processing-steps";
-import { USER_MESSAGE_NEXT_STEPS } from "@/lib/restoration-jobs/user-messages";
+import {
+  USER_MESSAGE_NEXT_STEPS,
+  USER_MESSAGES,
+} from "@/lib/restoration-jobs/user-messages";
 import type { RestorationOptionsInput } from "@/lib/validation/restoration-options";
 import {
   apiErrorSchema,
@@ -17,7 +20,6 @@ export const POLL_INTERVAL_MS = 2_500;
 const GIVE_UP_AFTER_MS = 11 * 60 * 1000;
 
 export const CLIENT_MESSAGES = {
-  startFailed: "We couldn't start the restoration. Please try again.",
   gone: "This restoration is no longer available. Please try again.",
   offline: "You're offline. Please try again.",
   serverUnreachable: "We couldn't reach the Unfade server. Please try again.",
@@ -28,8 +30,6 @@ const CLIENT_MESSAGE_NEXT_STEPS: Record<
   (typeof CLIENT_MESSAGES)[keyof typeof CLIENT_MESSAGES],
   string
 > = {
-  [CLIENT_MESSAGES.startFailed]:
-    USER_MESSAGE_NEXT_STEPS[CLIENT_MESSAGES.startFailed],
   [CLIENT_MESSAGES.gone]:
     "Reload the page. If the photo is gone, upload it again to start over.",
   [CLIENT_MESSAGES.offline]:
@@ -93,7 +93,7 @@ function toState(restoration: RestorationView): JobState {
     case "failed":
       return {
         phase: "failed",
-        message: restoration.error ?? CLIENT_MESSAGES.startFailed,
+        message: restoration.error ?? USER_MESSAGES.startUnknown,
         steps: restoration.steps,
       };
     default:
@@ -159,7 +159,12 @@ export function useRestorationJob(
         }
       }
       if (Date.now() > giveUpAt) {
-        setState({ phase: "failed", message: noAnswerMessage() });
+        // Blame the connection only if the last attempt got no answer; a
+        // server that kept answering with errors is not unreachable.
+        setState({
+          phase: "failed",
+          message: response ? USER_MESSAGES.startUnknown : noAnswerMessage(),
+        });
         return;
       }
       timer.current = setTimeout(
@@ -219,7 +224,7 @@ export function useRestorationJob(
           (response.status === 400 || response.status === 429) &&
           apiError.success
             ? apiError.data.error.message
-            : CLIENT_MESSAGES.startFailed,
+            : USER_MESSAGES.startUnknown,
       });
     },
     [photoId, poll, setState],
