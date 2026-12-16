@@ -68,9 +68,11 @@ export async function startRestoration(input: {
       inputSize: { width: photo.width, height: photo.height },
     });
   } catch (error) {
-    // Only a retryable ProviderError is evidence of an outage. Anything else
-    // (presign, database, a bug) has an unknown cause, so log it.
-    if (!(error instanceof ProviderError))
+    // Only a retryable ProviderError is evidence of an outage, and it is
+    // expected and transient, so it isn't logged. Anything else (presign,
+    // database, a bug, or a refused job such as a revoked token) is likely a
+    // fault on our side, so log it.
+    if (!(error instanceof ProviderError && error.retryable))
       logError("restorations.start_job", error);
     const failed = await finishRestoration(
       db,

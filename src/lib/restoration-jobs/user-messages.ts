@@ -14,7 +14,11 @@ export const USER_MESSAGES = {
   /** A non-retryable ProviderError: the service answered and refused the job. */
   startRefused:
     "The restoration service couldn't process this restoration. Please try again.",
-  /** Any other start error, or a processing row with no provider job. */
+  /**
+   * Any other start error, or a processing row with no provider job. The
+   * client also uses it for a failed row with no error text and when polling
+   * gives up after the server answered with errors.
+   */
   startUnknown: "Something went wrong on our side. Please try again.",
   failed: "The restoration didn't work this time. Please try again.",
   timedOut: "The restoration took too long. Please try again.",
