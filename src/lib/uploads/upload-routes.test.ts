@@ -190,11 +190,21 @@ describe("POST /api/uploads (client upload token)", () => {
       ),
     );
 
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await requestToken(tokenEvent(newPathname()));
 
     expect(response.status).toBe(500);
+    expect(stderr).toHaveBeenCalledTimes(1);
+    const line = String(stderr.mock.calls[0][0]);
+    expect(JSON.parse(line)).toMatchObject({ event: "uploads.token" });
+    expect(line).not.toContain("BLOB_READ_WRITE_TOKEN");
+    stderr.mockRestore();
     expect(await json(response)).toEqual({
-      error: { code: "internal_error", message: "Something went wrong" },
+      error: {
+        code: "internal_error",
+        message:
+          "We couldn't start your upload because of a problem on our side. Please try again.",
+      },
     });
   });
 });
@@ -242,7 +252,10 @@ describe("POST /api/photos (finalize an upload)", () => {
     });
 
     expect(response.status).toBe(404);
-    expect((await json(response)).error.code).toBe("not_found");
+    expect((await json(response)).error).toEqual({
+      code: "not_found",
+      message: "We couldn't find your uploaded photo. Please choose it again.",
+    });
     const url = (await fakeStore().stat(pathname))?.url ?? "";
     expect(
       await testDb().select().from(photos).where(eq(photos.originalUrl, url)),
@@ -284,6 +297,7 @@ describe("POST /api/photos (finalize an upload)", () => {
     const stat = vi
       .spyOn(fakeStore(), "stat")
       .mockRejectedValueOnce(new Error("https://fake-store.test/originals/x"));
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await finalize(
       { pathname: newPathname(), fileName: "a.jpg", width: 10, height: 10 },
@@ -291,8 +305,17 @@ describe("POST /api/photos (finalize an upload)", () => {
     );
 
     expect(response.status).toBe(500);
+    expect(stderr).toHaveBeenCalledTimes(1);
+    const line = String(stderr.mock.calls[0][0]);
+    expect(JSON.parse(line)).toMatchObject({ event: "uploads.photo" });
+    expect(line).not.toContain("fake-store.test");
+    stderr.mockRestore();
     expect(await json(response)).toEqual({
-      error: { code: "internal_error", message: "Something went wrong" },
+      error: {
+        code: "internal_error",
+        message:
+          "We couldn't save your photo because of a problem on our side. Please try again.",
+      },
     });
     stat.mockRestore();
   });

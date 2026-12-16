@@ -72,17 +72,17 @@ describe("PhotoUploader", () => {
     [
       "a GIF",
       file("party.gif", "image/gif"),
-      "Please upload a JPEG, PNG, or WebP photo.",
+      "This file type isn't supported. Choose a JPEG, PNG, or WebP photo.",
     ],
     [
       "an empty file",
       file("empty.jpg", "image/jpeg", 0),
-      "This file is empty.",
+      "This file is empty. Choose another photo.",
     ],
     [
       "a file over 10 MB",
       file("huge.jpg", "image/jpeg", MAX_UPLOAD_BYTES + 1),
-      "Photos must be 10 MB or smaller.",
+      "This photo is over the 10 MB limit. Choose a smaller photo.",
     ],
   ])(
     "explains why %s can't be uploaded and never uploads it",
@@ -389,7 +389,8 @@ describe("PhotoUploader", () => {
         {
           error: {
             code: "unsupported_type",
-            message: "Please upload a JPEG, PNG, or WebP photo.",
+            message:
+              "This file type isn't supported. Choose a JPEG, PNG, or WebP photo.",
           },
         },
         { status: 400 },
@@ -400,7 +401,7 @@ describe("PhotoUploader", () => {
     await choose(file("odd.jpg", "image/jpeg"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Please upload a JPEG, PNG, or WebP photo.",
+      "This file type isn't supported. Choose a JPEG, PNG, or WebP photo.",
     );
     expect(push).not.toHaveBeenCalled();
   });

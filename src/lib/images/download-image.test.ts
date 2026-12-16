@@ -208,7 +208,7 @@ describe("downloadRestoredImage", () => {
       expect(bodies[0]).toEqual({
         error: {
           code: "invalid_format",
-          message: "Choose PNG or JPEG.",
+          message: "That download format isn't available. Choose PNG or JPEG.",
         },
       });
     },
@@ -308,7 +308,8 @@ describe("downloadRestoredImage", () => {
         expect(await response.json()).toEqual({
           error: {
             code: "invalid_export",
-            message: "Check the file name and JPEG quality.",
+            message:
+              "The file name or JPEG quality isn't valid. Check them and try again.",
           },
         });
       }

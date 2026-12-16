@@ -31,7 +31,7 @@ describe("validateUpload", () => {
     ).toEqual({
       ok: false,
       code: "file_too_large",
-      message: "Photos must be 10 MB or smaller.",
+      message: "This photo is over the 10 MB limit. Choose a smaller photo.",
     });
   });
 
@@ -41,7 +41,8 @@ describe("validateUpload", () => {
       expect(validateUpload({ contentType, size: MB })).toEqual({
         ok: false,
         code: "unsupported_type",
-        message: "Please upload a JPEG, PNG, or WebP photo.",
+        message:
+          "This file type isn't supported. Choose a JPEG, PNG, or WebP photo.",
       });
     },
   );
@@ -52,6 +53,7 @@ describe("validateUpload", () => {
     ).toMatchObject({
       ok: false,
       code: "empty_file",
+      message: "This file is empty. Choose another photo.",
     });
   });
 });
