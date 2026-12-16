@@ -4,6 +4,7 @@ import {
   fileTooLargeMessage,
   UPLOAD_MESSAGES,
 } from "./upload-messages";
+import { MAX_UPLOAD_BYTES } from "./upload-validation";
 
 describe("UPLOAD_MESSAGES", () => {
   it("gives each cause of a refused file its own message that says to choose another file", () => {
@@ -48,6 +49,12 @@ describe("UPLOAD_MESSAGES", () => {
 });
 
 describe("fileTooLargeMessage", () => {
+  it("quotes the same limit the upload rules enforce", () => {
+    expect(MAX_UPLOAD_BYTES).toBe(10 * 1024 * 1024);
+    expect(UPLOAD_MESSAGES.file_too_large).toContain("10 MB");
+    expect(fileTooLargeMessage(MAX_UPLOAD_BYTES + 1)).toContain("10 MB limit");
+  });
+
   it("names the file's own size and the limit", () => {
     expect(fileTooLargeMessage(Math.round(12.4 * 1024 * 1024))).toBe(
       "This photo is 12.4 MB, over the 10 MB limit. Choose a smaller photo.",

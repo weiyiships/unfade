@@ -1,3 +1,5 @@
+import { UPLOAD_MESSAGES } from "./upload-messages";
+
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 /** Shared with the Blob client-upload token route so both sides enforce the same list. */
@@ -52,17 +54,21 @@ export function validateUpload(file: {
     return {
       ok: false,
       code: "unsupported_type",
-      message: "Please upload a JPEG, PNG, or WebP photo.",
+      message: UPLOAD_MESSAGES.unsupported_type,
     };
   }
   if (file.size <= 0) {
-    return { ok: false, code: "empty_file", message: "This file is empty." };
+    return {
+      ok: false,
+      code: "empty_file",
+      message: UPLOAD_MESSAGES.empty_file,
+    };
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     return {
       ok: false,
       code: "file_too_large",
-      message: "Photos must be 10 MB or smaller.",
+      message: UPLOAD_MESSAGES.file_too_large,
     };
   }
   return { ok: true };

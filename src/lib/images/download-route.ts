@@ -1,5 +1,6 @@
 import "server-only";
 import type { NextRequest } from "next/server";
+import { DOWNLOAD_MESSAGES } from "@/lib/domain/upload-messages";
 import { getDb } from "@/lib/db/client";
 import { logError } from "@/lib/log";
 import { getRequestOwner } from "@/lib/session/request-owner";
@@ -39,7 +40,9 @@ export async function getRestorationDownload(
   } catch (error) {
     logError("downloads.restoration", error);
     return Response.json(
-      { error: { code: "internal_error", message: "Something went wrong" } },
+      {
+        error: { code: "internal_error", message: DOWNLOAD_MESSAGES.failed },
+      },
       { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }

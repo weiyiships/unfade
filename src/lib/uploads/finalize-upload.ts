@@ -6,6 +6,7 @@ import {
   IMAGE_SIGNATURE_BYTES,
   validateUpload,
 } from "@/lib/domain/upload-validation";
+import { UPLOAD_MESSAGES } from "@/lib/domain/upload-messages";
 import type { ImageStore } from "@/lib/storage/image-store";
 import { finalizeUploadSchema } from "@/lib/validation/upload";
 
@@ -17,21 +18,21 @@ const INVALID: FinalizeResult = {
   ok: false,
   status: 400,
   code: "invalid_upload",
-  message: "This upload can't be accepted. Please choose the photo again.",
+  message: UPLOAD_MESSAGES.invalid_upload,
 };
 
 const NOT_FOUND: FinalizeResult = {
   ok: false,
   status: 404,
   code: "not_found",
-  message: "We couldn't find that upload. Please try again.",
+  message: UPLOAD_MESSAGES.not_found,
 };
 
 const NOT_AN_IMAGE: FinalizeResult = {
   ok: false,
   status: 400,
   code: "unsupported_type",
-  message: "Please upload a JPEG, PNG, or WebP photo.",
+  message: UPLOAD_MESSAGES.invalid_image,
 };
 
 /** Up to the first `n` bytes of a stream, then stops reading it. */
@@ -101,7 +102,7 @@ export async function finalizeUpload(input: {
       ok: false,
       status: 409,
       code: "already_finalized",
-      message: "This photo was already added.",
+      message: UPLOAD_MESSAGES.already_finalized,
     };
   }
   return { ok: true, photoId: inserted.photo.id };
